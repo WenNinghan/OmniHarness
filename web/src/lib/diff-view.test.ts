@@ -80,6 +80,7 @@ test('extractPatchDiff extracts completed patch, new file, truncated result, and
     beforeSha: 'b'.repeat(64),
     afterSha: 'c'.repeat(64),
     recoveryId: 'rec-123',
+    editCount: null,
     truncatedInResult: false,
     rollback: null,
   })
@@ -111,6 +112,7 @@ test('extractPatchDiff extracts completed patch, new file, truncated result, and
     beforeSha: null,
     afterSha: 'e'.repeat(64),
     recoveryId: null,
+    editCount: null,
     truncatedInResult: true,
     rollback: null,
   })
@@ -135,6 +137,18 @@ test('extractPatchDiff extracts completed patch, new file, truncated result, and
   })
   assert.equal(extractPatchDiff(failed), null)
   assert.equal(extractPatchDiff(makeOperation({ tool_name: 'workspace_read', result: { content: 'hi' } })), null)
+
+  const surgical = makeOperation({
+    parameters: { path: 'src/app.py', edits: [{ target: 'a', replacement: 'b' }] },
+    result: {
+      path: 'src/app.py',
+      before_sha256: 'a'.repeat(64),
+      sha256: 'f'.repeat(64),
+      edit_count: 2,
+      diff: '--- src/app.py\n+++ src/app.py\n@@ -1 +1 @@\n-a\n+b\n',
+    },
+  })
+  assert.equal(extractPatchDiff(surgical)?.editCount, 2)
 })
 
 test('compoundMaskingWarning surfaces terminal_segment_only operators and ignores clean commands', () => {

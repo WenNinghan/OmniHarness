@@ -1,78 +1,128 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900" role="img" aria-labelledby="title desc">
-  <title id="title">OmniHarness 系统架构与执行边界</title>
-  <desc id="desc">从本地工作台到 API、Worker 与持久状态，再到用户自选模型和授权工作区；命令在过滤快照中执行，结果记录可供核对。</desc>
+  <title id="title">OmniHarness 微内核七域架构与宿主可信边界</title>
+  <desc id="desc">清雅素瓷与学术出版风格的系统架构图：三栖入口、七域微内核与故障封闭执行、宿主确定性验证与离线可验真回执，以及受控工作区、隔离沙箱与防泄题评测防火墙。</desc>
   <defs>
-    <linearGradient id="background" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#0b1422"/><stop offset="1" stop-color="#102638"/></linearGradient>
-    <linearGradient id="panel" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#172a3b"/><stop offset="1" stop-color="#132334"/></linearGradient>
-    <linearGradient id="teal" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#70e7d6"/><stop offset="1" stop-color="#50b9d6"/></linearGradient>
-    <pattern id="grid" width="36" height="36" patternUnits="userSpaceOnUse"><path d="M36 0H0V36" fill="none" stroke="#b7d6e2" stroke-opacity=".045"/></pattern>
-    <marker id="arrow" markerWidth="10" markerHeight="10" refX="7" refY="5" orient="auto"><path d="M2 2l5 3-5 3" fill="none" stroke="#77dbd4" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></marker>
-    <clipPath id="frame"><rect width="1600" height="900" rx="28"/></clipPath>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M32 0H0V32" fill="none" stroke="#DBE2E7" stroke-width="0.8" stroke-opacity="0.55"/>
+    </pattern>
+    <marker id="arrow-teal" markerWidth="10" markerHeight="10" refX="7" refY="5" orient="auto">
+      <path d="M2 2l5 3-5 3" fill="none" stroke="#147E88" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <marker id="arrow-rose" markerWidth="10" markerHeight="10" refX="7" refY="5" orient="auto">
+      <path d="M2 2l5 3-5 3" fill="none" stroke="#A73859" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <clipPath id="frame"><rect width="1600" height="900" rx="22"/></clipPath>
   </defs>
-  <g clip-path="url(#frame)">
-    <rect width="1600" height="900" fill="url(#background)"/>
-    <rect width="1600" height="900" fill="url(#grid)"/>
-    <circle cx="1480" cy="40" r="320" fill="#5ed4cb" opacity=".035"/>
-    <circle cx="60" cy="880" r="260" fill="#668ad9" opacity=".04"/>
-    <g font-family="Inter,Segoe UI,Microsoft YaHei,PingFang SC,sans-serif">
-      <text x="64" y="66" fill="#78e4d4" font-size="19" font-weight="700" letter-spacing="3">OMNIHARNESS  /  SYSTEM MAP</text>
-      <text x="64" y="130" fill="#f1f7fa" font-size="46" font-weight="700">从想法，到可追溯的执行</text>
-      <text x="67" y="169" fill="#c5d5df" font-size="21">模型由你选择，任务按授权执行，过程与结果清晰可查。</text>
-      <rect x="1140" y="52" width="392" height="45" rx="22" fill="#143f43" stroke="#3b7978"/>
-      <circle cx="1165" cy="74" r="5" fill="#78e4d4"/>
-      <text x="1182" y="81" fill="#d2f2ed" font-size="17" font-weight="700" letter-spacing=".6">LOCAL FIRST   /   YOUR MODELS</text>
 
-      <rect x="58" y="225" width="327" height="477" rx="22" fill="url(#panel)" stroke="#385365"/>
-      <rect x="58" y="225" width="327" height="7" rx="3.5" fill="#74a8e7"/>
-      <text x="88" y="271" fill="#9bc6f6" font-size="19" font-weight="700" letter-spacing="1.4">01  /  INTERFACE</text>
-      <text x="88" y="324" fill="#f1f7fa" font-size="30" font-weight="700">本地工作台</text>
-      <text x="88" y="358" fill="#c5d5df" font-size="19">从一个界面开启协作</text>
-      <path d="M88 382H355" stroke="#385365"/>
-      <rect x="87" y="407" width="270" height="63" rx="12" fill="#1c3549"/>
-      <rect x="87" y="484" width="270" height="63" rx="12" fill="#1c3549"/>
-      <rect x="87" y="561" width="270" height="63" rx="12" fill="#1c3549"/>
-      <g font-size="22" font-weight="600" fill="#e7f1f6"><text x="109" y="447">选择模型与工作区</text><text x="109" y="524">发起任务与审批</text><text x="109" y="601">查看过程与结果</text></g>
-      <text x="89" y="667" fill="#c5d5df" font-size="19">浏览器配对 · 本机服务</text>
+  <g clip-path="url(#frame)" font-family="Georgia,'Times New Roman','Noto Serif SC','Songti SC','Microsoft YaHei',serif">
+    <!-- Pure white editorial canvas -->
+    <rect width="1600" height="900" fill="#FFFFFF"/>
+    <rect width="1600" height="900" rx="22" fill="none" stroke="#8D9FA8" stroke-width="1.5"/>
 
-      <rect x="435" y="225" width="516" height="477" rx="22" fill="url(#panel)" stroke="#44667a"/>
-      <rect x="435" y="225" width="516" height="7" rx="3.5" fill="url(#teal)"/>
-      <text x="467" y="271" fill="#83e4d7" font-size="19" font-weight="700" letter-spacing="1.4">02  /  TASK ENGINE</text>
-      <text x="467" y="324" fill="#f1f7fa" font-size="30" font-weight="700">任务执行与控制</text>
-      <text x="467" y="358" fill="#c5d5df" font-size="19">冻结配置与授权，按任务推进</text>
-      <rect x="466" y="397" width="205" height="113" rx="14" fill="#223c4c" stroke="#466a7b"/>
-      <rect x="714" y="397" width="205" height="113" rx="14" fill="#223c4c" stroke="#466a7b"/>
-      <text x="488" y="438" fill="#f1f7fa" font-size="23" font-weight="700">本地 API</text>
-      <text x="488" y="472" fill="#d0e2e7" font-size="20">请求 · 事件</text>
-      <text x="736" y="438" fill="#f1f7fa" font-size="23" font-weight="700">Worker</text>
-      <text x="736" y="472" fill="#d0e2e7" font-size="20">模型 · 工具</text>
-      <path d="M674 453H706" fill="none" stroke="#77dbd4" stroke-width="2.5" marker-end="url(#arrow)"/>
-      <rect x="466" y="536" width="453" height="111" rx="14" fill="#153d3c" stroke="#3d7774"/>
-      <text x="489" y="577" fill="#e2faf2" font-size="23" font-weight="700">持久状态与证据</text>
-      <text x="489" y="611" fill="#d6f1e9" font-size="20">任务 · 检查点 · 事件 · 工具日志</text>
-      <path d="M693 511V530" fill="none" stroke="#77dbd4" stroke-width="2.5" marker-end="url(#arrow)"/>
-      <text x="468" y="680" fill="#d0e0e8" font-size="19">未知结果保留待核对，不自动重发</text>
+    <!-- Top Header Band -->
+    <text x="58" y="64" fill="#147E88" font-size="16" font-weight="700" letter-spacing="2.4">OMNIHARNESS  /  7-DOMAIN VERIFIABLE EXECUTION KERNEL</text>
+    <text x="58" y="116" fill="#28323C" font-size="40" font-weight="700">可验证、故障封闭的本地 Agent 执行内核</text>
+    <text x="58" y="152" fill="#545E67" font-size="19">宿主事实与模型声明严格分离 · 未知副作用绝不盲目重放 · .omnirun.json 离线单字节验真</text>
 
-      <rect x="1000" y="225" width="542" height="477" rx="22" fill="url(#panel)" stroke="#385365"/>
-      <rect x="1000" y="225" width="542" height="7" rx="3.5" fill="#b4a5f0"/>
-      <text x="1032" y="271" fill="#cec0ff" font-size="19" font-weight="700" letter-spacing="1.4">03  /  CONNECTIONS &amp; BOUNDARIES</text>
-      <rect x="1030" y="299" width="481" height="137" rx="15" fill="#263748" stroke="#53657b"/>
-      <circle cx="1063" cy="336" r="8" fill="#b6a6f2"/>
-      <text x="1084" y="343" fill="#f1f7fa" font-size="26" font-weight="700">用户自选模型服务</text>
-      <text x="1053" y="387" fill="#cbd8e2" font-size="19">请求发送至你选择的模型供应商</text>
-      <rect x="1030" y="454" width="481" height="190" rx="15" fill="#1b383f" stroke="#457374"/>
-      <circle cx="1063" cy="491" r="8" fill="#74ddd0"/>
-      <text x="1084" y="498" fill="#f1f7fa" font-size="26" font-weight="700">授权工作区与沙箱</text>
-      <text x="1053" y="540" fill="#d5eee9" font-size="21">文件修改：授权与版本校验</text>
-      <text x="1053" y="576" fill="#d5eee9" font-size="21">命令执行：过滤快照与独立沙箱</text>
-      <text x="1053" y="612" fill="#d5eee9" font-size="21">快照中的更改不自动写回原项目</text>
-      <text x="1033" y="680" fill="#d0e0e8" font-size="19">权限、审批与服务配置按需启用</text>
+    <!-- Top Right Pill -->
+    <rect x="1152" y="48" width="390" height="42" rx="21" fill="#E6F1F2" stroke="#147E88" stroke-width="1"/>
+    <circle cx="1178" cy="69" r="5" fill="#147E88"/>
+    <text x="1194" y="75" fill="#28323C" font-size="15" font-weight="700" letter-spacing="0.8">LOCAL AUTO-BOUND  /  LITE &amp; DOCKER</text>
 
-      <path d="M388 466H426" fill="none" stroke="#77dbd4" stroke-width="2.5" marker-end="url(#arrow)"/>
-      <path d="M954 368H992" fill="none" stroke="#77dbd4" stroke-width="2.5" marker-end="url(#arrow)"/>
-      <path d="M954 548H992" fill="none" stroke="#77dbd4" stroke-width="2.5" marker-end="url(#arrow)"/>
-      <rect x="58" y="753" width="1484" height="86" rx="16" fill="#142e37" stroke="#345863"/>
-      <circle cx="91" cy="796" r="7" fill="#77dbd4"/>
-      <text x="112" y="803" fill="#d7eef0" font-size="22">执行记录帮助追溯；模型判断、工具结果与独立验收需要分别看待。</text>
-    </g>
+    <line x1="58" y1="178" x2="1542" y2="178" stroke="#C6CDD3" stroke-width="1"/>
+
+    <!-- COLUMN 01: INTERFACES -->
+    <rect x="58" y="206" width="330" height="516" rx="14" fill="#F3F6F8" stroke="#8D9FA8" stroke-width="1"/>
+    <rect x="58" y="206" width="330" height="6" rx="3" fill="#477FA7"/>
+    <text x="84" y="248" fill="#477FA7" font-size="15" font-weight="700" letter-spacing="1.4">01 / INTERFACES</text>
+    <text x="84" y="286" fill="#28323C" font-size="26" font-weight="700">三栖可信入口</text>
+    <text x="84" y="315" fill="#545E67" font-size="16">免配对本机自动绑定 · 零 Docker 可试</text>
+
+    <rect x="84" y="340" width="278" height="74" rx="10" fill="#FFFFFF" stroke="#C6CDD3" stroke-width="1"/>
+    <text x="104" y="370" fill="#28323C" font-size="19" font-weight="700">Porcelain Web 工作台</text>
+    <text x="104" y="397" fill="#545E67" font-size="15">清雅素瓷 UI · 系统与 G5 观测台</text>
+
+    <rect x="84" y="430" width="278" height="74" rx="10" fill="#FFFFFF" stroke="#C6CDD3" stroke-width="1"/>
+    <text x="104" y="460" fill="#28323C" font-size="19" font-weight="700">CLI &amp; Python SDK</text>
+    <text x="104" y="487" fill="#545E67" font-size="15">lite / outline / calc / verify-receipt</text>
+
+    <rect x="84" y="520" width="278" height="74" rx="10" fill="#FFFFFF" stroke="#C6CDD3" stroke-width="1"/>
+    <text x="104" y="550" fill="#28323C" font-size="19" font-weight="700">双向 MCP Server</text>
+    <text x="104" y="577" fill="#545E67" font-size="15">默认只读 · 显式 --allow-write</text>
+
+    <rect x="84" y="612" width="278" height="84" rx="10" fill="#E6F1F2" stroke="#8D9FA8" stroke-width="1"/>
+    <text x="102" y="644" fill="#147E88" font-size="14.5" font-weight="700">local_auto · 本机自动绑定</text>
+    <text x="102" y="672" fill="#28323C" font-size="14" font-weight="700">HMAC 指纹 + Sec-Fetch-Site 403</text>
+
+    <!-- COLUMN 02: KERNEL, RUNTIME & VERIFY -->
+    <rect x="432" y="206" width="548" height="516" rx="14" fill="#F3F6F8" stroke="#8D9FA8" stroke-width="1"/>
+    <rect x="432" y="206" width="548" height="6" rx="3" fill="#147E88"/>
+    <text x="458" y="248" fill="#147E88" font-size="15" font-weight="700" letter-spacing="1.4">02 / KERNEL · RUNTIME · VERIFY</text>
+    <text x="458" y="286" fill="#28323C" font-size="26" font-weight="700">故障封闭调度与宿主确定性验证</text>
+    <text x="458" y="315" fill="#545E67" font-size="16">114 模块七域边界机检 · 冻结快照 · 租约围栏与操作幂等账本</text>
+
+    <!-- Kernel + Runtime boxes -->
+    <rect x="458" y="340" width="236" height="108" rx="10" fill="#FFFFFF" stroke="#8D9FA8" stroke-width="1"/>
+    <text x="478" y="372" fill="#28323C" font-size="20" font-weight="700">Kernel &amp; Local API</text>
+    <text x="478" y="400" fill="#545E67" font-size="15">PG17 / SQLite 持久状态</text>
+    <text x="478" y="424" fill="#545E67" font-size="15">凭证加密 · 事件账本</text>
+
+    <rect x="720" y="340" width="234" height="108" rx="10" fill="#FFFFFF" stroke="#8D9FA8" stroke-width="1"/>
+    <text x="740" y="372" fill="#28323C" font-size="20" font-weight="700">Runtime &amp; Worker</text>
+    <text x="740" y="400" fill="#545E67" font-size="15">Think/Plan/Execute/Review</text>
+    <text x="740" y="424" fill="#545E67" font-size="15">无写冲突并行 · 受限修订</text>
+
+    <path d="M694 394H715" fill="none" stroke="#147E88" stroke-width="2.2" marker-end="url(#arrow-teal)"/>
+
+    <!-- Focal Hero Wash: Deterministic Verifier + Signed Receipt -->
+    <rect x="458" y="472" width="496" height="126" rx="10" fill="#F4E6EB" stroke="#A73859" stroke-width="1.2"/>
+    <text x="478" y="504" fill="#A73859" font-size="20" font-weight="700">零模型 VerifierPipeline &amp; 签名回执</text>
+    <text x="478" y="534" fill="#28323C" font-size="13.4" font-weight="700">CodeGate · ResearchGrounding · ClaimConsistency · 第三方只读插件</text>
+    <text x="478" y="562" fill="#28323C" font-size="15" font-weight="700">.omnirun.json 哈希链 + HMAC 见证 · 单字节篡改检出</text>
+    <text x="478" y="586" fill="#545E67" font-size="14">Run 级逆序安全批量回滚（发现外部漂移立即拒止）</text>
+
+    <path d="M706 448V467" fill="none" stroke="#A73859" stroke-width="2.2" marker-end="url(#arrow-rose)"/>
+
+    <!-- Bottom fail-closed bar inside Col 2 -->
+    <rect x="458" y="616" width="496" height="80" rx="10" fill="#FFFFFF" stroke="#C6CDD3" stroke-width="1"/>
+    <text x="478" y="648" fill="#28323C" font-size="18" font-weight="700">故障封闭原则（Fail-Closed）</text>
+    <text x="478" y="676" fill="#545E67" font-size="15">断网/崩溃/超时恒保留 uncertain 或 pending_review，绝不自动重放</text>
+
+    <!-- COLUMN 03: WORKSPACE, ISOLATION & EVAL -->
+    <rect x="1024" y="206" width="518" height="516" rx="14" fill="#F3F6F8" stroke="#8D9FA8" stroke-width="1"/>
+    <rect x="1024" y="206" width="518" height="6" rx="3" fill="#B18B48"/>
+    <text x="1050" y="248" fill="#B18B48" font-size="15" font-weight="700" letter-spacing="1.4">03 / WORKSPACE · ISOLATION · EVAL</text>
+    <text x="1050" y="286" fill="#28323C" font-size="26" font-weight="700">物理边界与防污染评测</text>
+
+    <rect x="1050" y="314" width="466" height="118" rx="10" fill="#FFFFFF" stroke="#C6CDD3" stroke-width="1"/>
+    <circle cx="1074" cy="344" r="6" fill="#477FA7"/>
+    <text x="1090" y="350" fill="#28323C" font-size="20" font-weight="700">用户自选模型层（两级路由）</text>
+    <text x="1070" y="382" fill="#545E67" font-size="15">思考层（GLM-5.4 / Kimi / Qwen 4）+ 执行层（Flash）</text>
+    <text x="1070" y="408" fill="#545E67" font-size="15">OpenAI / Anthropic / Gemini / Compatible · 能力探针冻结</text>
+
+    <rect x="1050" y="448" width="466" height="122" rx="10" fill="#FFFFFF" stroke="#C6CDD3" stroke-width="1"/>
+    <circle cx="1074" cy="478" r="6" fill="#147E88"/>
+    <text x="1090" y="484" fill="#28323C" font-size="20" font-weight="700">受控工作区 Broker 与隔离沙箱</text>
+    <text x="1070" y="514" fill="#545E67" font-size="15">SHA256 局部补丁 · workspace_outline AST/TS 符号大纲</text>
+    <text x="1070" y="540" fill="#545E67" font-size="15">过滤快照容器执行 · PEP 578 无网络 sandbox_calc</text>
+    <text x="1070" y="561" fill="#7893A4" font-size="14">快照更改绝不自动写回原项目</text>
+
+    <rect x="1050" y="586" width="466" height="110" rx="10" fill="#F2ECE1" stroke="#B18B48" stroke-width="1"/>
+    <circle cx="1074" cy="616" r="6" fill="#A73859"/>
+    <text x="1090" y="622" fill="#28323C" font-size="20" font-weight="700">防泄题评测与只读 G5 参谋</text>
+    <text x="1070" y="652" fill="#28323C" font-size="15">A/B/C 冻结防火墙 · PEP 578 + Node 24 评分子进程隔离</text>
+    <text x="1070" y="678" fill="#545E67" font-size="15">Wilson 95% CI · 帕累托前沿 · Tier 1/2/3 HarnessBench</text>
+
+    <!-- Connecting Arrows -->
+    <path d="M388 456H427" fill="none" stroke="#147E88" stroke-width="2.4" marker-end="url(#arrow-teal)"/>
+    <path d="M980 374H1019" fill="none" stroke="#147E88" stroke-width="2.4" marker-end="url(#arrow-teal)"/>
+    <path d="M980 510H1019" fill="none" stroke="#147E88" stroke-width="2.4" marker-end="url(#arrow-teal)"/>
+    <path d="M980 640H1019" fill="none" stroke="#A73859" stroke-width="2.4" marker-end="url(#arrow-rose)"/>
+
+    <!-- Bottom Editorial Charter Strip -->
+    <rect x="58" y="756" width="1484" height="92" rx="12" fill="#F2F5F7" stroke="#C6CDD3" stroke-width="1"/>
+    <rect x="58" y="756" width="7" height="92" rx="3.5" fill="#28323C"/>
+    <text x="88" y="794" fill="#28323C" font-size="20" font-weight="700">核心可信宪章：模型声明 ≠ 宿主见证 ≠ 独立隐藏验收</text>
+    <text x="88" y="826" fill="#545E67" font-size="16">所有运行记录、验证结论与评测指标均明示边界；未知费用恒保持 null，跳过项绝不计为通过，策略参谋保持严格只读。</text>
   </g>
 </svg>

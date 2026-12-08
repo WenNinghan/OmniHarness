@@ -1,78 +1,122 @@
 .routing-panel {
-  width: 388px; flex: 0 0 388px; min-width: 0; height: 100%; overflow: auto;
-  background: linear-gradient(165deg, #1d1d1d 0%, #111 58%); border-left: 1px solid #ffffff19;
-  color: #eee; scrollbar-gutter: stable; overscroll-behavior: contain;
+  width: 340px; flex: 0 0 340px; min-width: 0; height: 100%; overflow: auto;
+  background: #ffffff; border-left: 1px solid #eaeef4;
+  color: #2b3648; scrollbar-gutter: stable; overscroll-behavior: contain;
 }
 .routing-backdrop { display: none; }
-.routing-panel-header { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; min-height: 74px; padding: 14px 20px; background: #191919f2; border-bottom: 1px solid #ffffff16; backdrop-filter: blur(14px); }
-.routing-panel-title { display: flex; align-items: center; gap: 12px; min-width: 0; }
-.routing-logo, .routing-intro-icon { display: grid; place-items: center; flex: 0 0 auto; width: 40px; height: 40px; border: 1px solid #ffffff27; border-radius: 12px; background: #ffffff09; color: #f1f1f1; }
-.routing-kicker { display: block; color: #989898; font-size: 10px; font-weight: 600; letter-spacing: 1.4px; }
-.routing-panel-title h2 { margin: 3px 0 0; color: #f6f6f6; font-size: 17px; font-weight: 650; line-height: 1.3; }
-.routing-close { display: grid; place-items: center; width: 38px; height: 38px; color: #aaa; background: transparent; border: 1px solid transparent; border-radius: 9px; cursor: pointer; }
-.routing-close:hover { color: white; background: #ffffff0b; border-color: #ffffff1d; }
-.routing-panel-content { padding: 22px 20px 32px; }
-.routing-intro { display: flex; gap: 12px; align-items: flex-start; padding: 16px; border: 1px solid #ffffff20; border-radius: 13px; background: linear-gradient(145deg, #ffffff10, #ffffff03); }
-.routing-intro-icon { width: 36px; height: 36px; border-radius: 10px; }
-.routing-intro h3 { margin: 1px 0 6px; color: #f0f0f0; font-size: 14px; font-weight: 650; line-height: 1.5; }
-.routing-intro p, .routing-task p { color: #aaa; font-size: 13px; line-height: 1.65; }
-.routing-task { margin-top: 14px; padding: 12px 14px; border-left: 2px solid #888; background: #ffffff05; border-radius: 3px 8px 8px 3px; }
-.routing-task span { display: block; margin-bottom: 5px; color: #999; font-size: 11px; }
-.routing-task p { display: -webkit-box; overflow: hidden; -webkit-line-clamp: 3; -webkit-box-orient: vertical; color: #ddd; overflow-wrap: anywhere; }
-.routing-section { margin-top: 27px; }
-.routing-section-heading { display: flex; align-items: center; gap: 9px; margin-bottom: 15px; }
-.routing-section-heading > span:first-child { color: #8c8c8c; font: 11px/1.4 Consolas, monospace; letter-spacing: .5px; }
-.routing-section-heading h3 { flex: 1; color: #ededed; font-size: 14px; font-weight: 650; }
-.routing-status { padding: 4px 8px; border: 1px solid #ffffff25; border-radius: 20px; color: #c9c9c9; font-size: 11px; }
-.routing-field-label { display: block; margin: 0 0 8px; color: #c7c7c7; font-size: 12px; font-weight: 550; }
+.routing-panel-header {
+  position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between;
+  min-height: 54px; padding: 10px 18px; background: rgba(255, 255, 255, 0.9);
+  border-bottom: 1px solid #eaeef4; backdrop-filter: blur(12px);
+}
+.routing-panel-title { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.routing-logo, .routing-intro-icon {
+  display: grid; place-items: center; flex: 0 0 auto; width: 32px; height: 32px;
+  border: 1px solid #d6e2f4; border-radius: 9px; background: #eef3fa; color: #2f4a73;
+}
+.routing-kicker { display: block; color: #98a2b3; font-size: 10px; font-weight: 600; letter-spacing: 1.2px; }
+.routing-panel-title h2 { margin: 2px 0 0; color: #182230; font-size: 14.5px; font-weight: 600; line-height: 1.3; }
+.routing-close {
+  display: grid; place-items: center; width: 30px; height: 30px; color: #667085;
+  background: transparent; border: 1px solid transparent; border-radius: 8px; cursor: pointer;
+}
+.routing-close:hover { color: #182230; background: #f1f4f8; border-color: #dce3ee; }
+.routing-panel-content { padding: 18px 18px 28px; }
+.routing-intro {
+  display: flex; gap: 10px; align-items: flex-start; padding: 13px 14px;
+  border: 1px solid #d6e2f4; border-radius: 11px; background: #f5f8fd;
+}
+.routing-intro-icon { width: 30px; height: 30px; border-radius: 8px; }
+.routing-intro h3 { margin: 1px 0 4px; color: #182230; font-size: 13px; font-weight: 600; line-height: 1.45; }
+.routing-intro p, .routing-task p { color: #667085; font-size: 12px; line-height: 1.6; }
+.routing-task {
+  margin-top: 12px; padding: 10px 12px; border-left: 2px solid #2f4a73;
+  background: #f4f6f9; border-radius: 3px 8px 8px 3px;
+}
+.routing-task span { display: block; margin-bottom: 4px; color: #98a2b3; font-size: 11px; }
+.routing-task p {
+  display: -webkit-box; overflow: hidden; -webkit-line-clamp: 3; -webkit-box-orient: vertical;
+  color: #2b3648; overflow-wrap: anywhere;
+}
+.routing-section { margin-top: 22px; }
+.routing-section-heading { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+.routing-section-heading > span:first-child { color: #98a2b3; font: 11px/1.4 "Cascadia Code", Consolas, monospace; letter-spacing: .5px; }
+.routing-section-heading h3 { flex: 1; color: #182230; font-size: 13px; font-weight: 600; }
+.routing-status {
+  padding: 2px 8px; border: 1px solid #dce3ee; border-radius: 999px;
+  color: #667085; background: #f4f6f9; font-size: 11px;
+}
+.routing-field-label { display: block; margin: 0 0 6px; color: #2b3648; font-size: 12px; font-weight: 550; }
 .routing-select-wrap { position: relative; min-width: 0; }
-.routing-select-wrap select { appearance: none; width: 100%; min-width: 0; height: 42px; padding: 0 34px 0 11px; border: 1px solid #4a4a4a; border-radius: 8px; background: #181818; color: #eee; font-size: 13px; text-overflow: ellipsis; cursor: pointer; }
-.routing-select-wrap select:focus-visible { outline: 2px solid #bbb; outline-offset: 2px; }
-.routing-select-wrap > svg { position: absolute; right: 11px; top: 50%; transform: translateY(-50%); color: #aaa; pointer-events: none; }
-.routing-request { margin-top: 13px; padding: 4px 12px; border: 1px solid #ffffff13; border-radius: 9px; background: #ffffff04; }
-.routing-request > div { display: grid; grid-template-columns: 57px minmax(0, 1fr); gap: 8px; padding: 8px 0; }
-.routing-request > div + div { border-top: 1px solid #ffffff0d; }
-.routing-request span { color: #999; font-size: 11px; line-height: 1.65; }
-.routing-request p, .routing-request code { color: #c4c4c4; font: 12px/1.65 inherit; font-family: inherit; overflow-wrap: anywhere; }
-.routing-request code { font-size: 11px; }
-.routing-panel .routing-generate { display: flex; justify-content: center; width: 100%; margin-top: 15px; gap: 9px; }
+.routing-select-wrap select {
+  appearance: none; width: 100%; min-width: 0; height: 36px; padding: 0 32px 0 11px;
+  border: 1px solid #dce3ee; border-radius: 8px; background: #ffffff; color: #182230;
+  font-size: 12.5px; text-overflow: ellipsis; cursor: pointer;
+}
+.routing-select-wrap select:focus-visible { outline: 2px solid #8fa8cf; outline-offset: 2px; }
+.routing-select-wrap > svg { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); color: #667085; pointer-events: none; }
+.routing-request {
+  margin-top: 10px; padding: 3px 12px; border: 1px solid #eaeef4; border-radius: 9px; background: #fafbfd;
+}
+.routing-request > div { display: grid; grid-template-columns: 54px minmax(0, 1fr); gap: 8px; padding: 7px 0; }
+.routing-request > div + div { border-top: 1px solid #eaeef4; }
+.routing-request span { color: #98a2b3; font-size: 11px; line-height: 1.6; }
+.routing-request p, .routing-request code { color: #2b3648; font: 12px/1.6 inherit; font-family: inherit; overflow-wrap: anywhere; }
+.routing-request code { font-size: 11px; font-family: "Cascadia Code", Consolas, monospace; color: #223a5e; }
+.routing-panel .routing-generate { display: flex; justify-content: center; width: 100%; margin-top: 12px; gap: 8px; }
 .routing-generate > svg:last-child { margin-left: auto; }
-.routing-note, .routing-error, .routing-disclaimer { display: flex; gap: 8px; align-items: flex-start; margin-top: 12px; color: #aaa; font-size: 12px; line-height: 1.7; overflow-wrap: anywhere; }
-.routing-note svg, .routing-error svg, .routing-disclaimer svg { flex: 0 0 auto; margin-top: 3px; }
-.routing-error { color: #e7aaaa; }
+.routing-note, .routing-error, .routing-disclaimer {
+  display: flex; gap: 7px; align-items: flex-start; margin-top: 10px; color: #667085;
+  font-size: 11.5px; line-height: 1.65; overflow-wrap: anywhere;
+}
+.routing-note svg, .routing-error svg, .routing-disclaimer svg { flex: 0 0 auto; margin-top: 2px; }
+.routing-error { color: #a63636; }
 .routing-results { padding-top: 4px; }
-.routing-empty { padding: 23px 16px; border: 1px dashed #ffffff24; border-radius: 12px; text-align: center; }
-.routing-empty > span { display: inline-grid; place-items: center; width: 38px; height: 38px; margin-bottom: 10px; color: #aaa; background: #ffffff08; border-radius: 10px; }
-.routing-empty strong { display: block; color: #ddd; font-size: 13px; }
-.routing-empty p, .routing-subtitle { margin-top: 7px; color: #a4a4a4; font-size: 12px; line-height: 1.7; }
-.routing-stage-list { display: grid; gap: 10px; margin-top: 14px; }
-.routing-stage { min-width: 0; padding: 13px; border: 1px solid #ffffff1a; border-radius: 10px; background: #ffffff05; }
-.routing-stage-top { display: flex; gap: 10px; align-items: flex-start; }
-.routing-stage-number { display: grid; place-items: center; flex: 0 0 auto; width: 27px; height: 27px; border: 1px solid #ffffff22; border-radius: 7px; color: #bdbdbd; font: 10px Consolas, monospace; }
-.routing-stage-top strong { display: block; color: #eee; font-size: 13px; line-height: 1.4; }
-.routing-stage-top small { display: block; margin-top: 3px; color: #999; font-size: 11px; line-height: 1.4; }
-.routing-stage-select { margin-top: 10px; }
-.routing-stage-select select { height: 38px; background: #151515; font-size: 12px; }
-.routing-stage > p { margin-top: 9px; color: #aaa; font-size: 12px; line-height: 1.65; overflow-wrap: anywhere; }
-.routing-disclaimer { padding: 10px 11px; border: 1px solid #ffffff17; border-radius: 9px; background: #ffffff05; }
+.routing-empty { padding: 20px 14px; border: 1px dashed #dce3ee; border-radius: 11px; text-align: center; background: #fafbfd; }
+.routing-empty > span {
+  display: inline-grid; place-items: center; width: 34px; height: 34px; margin-bottom: 8px;
+  color: #2f4a73; background: #eef3fa; border-radius: 9px;
+}
+.routing-empty strong { display: block; color: #182230; font-size: 13px; }
+.routing-empty p, .routing-subtitle { margin-top: 6px; color: #667085; font-size: 12px; line-height: 1.65; }
+.routing-stage-list { display: grid; gap: 9px; margin-top: 12px; }
+.routing-stage { min-width: 0; padding: 12px; border: 1px solid #eaeef4; border-radius: 10px; background: #fafbfd; }
+.routing-stage-top { display: flex; gap: 9px; align-items: flex-start; }
+.routing-stage-number {
+  display: grid; place-items: center; flex: 0 0 auto; width: 24px; height: 24px;
+  border: 1px solid #d6e2f4; border-radius: 7px; background: #ffffff; color: #2f4a73;
+  font: 10px "Cascadia Code", Consolas, monospace;
+}
+.routing-stage-top strong { display: block; color: #182230; font-size: 12.5px; line-height: 1.4; }
+.routing-stage-top small { display: block; margin-top: 2px; color: #667085; font-size: 11px; line-height: 1.4; }
+.routing-stage-select { margin-top: 8px; }
+.routing-stage-select select { height: 34px; background: #ffffff; font-size: 12px; }
+.routing-stage > p { margin-top: 8px; color: #667085; font-size: 11.5px; line-height: 1.6; overflow-wrap: anywhere; }
+.routing-disclaimer { padding: 9px 11px; border: 1px solid #eaeef4; border-radius: 9px; background: #f4f6f9; }
 .routing-disclaimer p { margin: 0; }
-.routing-actions { display: flex; gap: 8px; margin-top: 16px; }
+.routing-actions { display: flex; gap: 8px; margin-top: 14px; }
 .routing-actions > .button:first-child { flex: 1; }
-.routing-footnote { margin-top: 10px; color: #999; font-size: 11px; line-height: 1.7; }
-.routing-default-line { display: flex; flex-wrap: wrap; gap: 2px 7px; align-items: baseline; min-width: 0; margin: 0 4px 9px; color: #aaa; font-size: 12px; line-height: 1.5; }
-.routing-default-line strong { overflow: hidden; color: #ddd; font-weight: 550; text-overflow: ellipsis; white-space: nowrap; }
-.routing-default-line.is-missing strong { color: #e7aaaa; }
-.routing-default-line small { color: #aaa; font-size: 11px; }
-.composer .routing-launch { height: 37px; min-height: 37px; padding: 0 10px; gap: 6px; color: #e4e4e4; font-size: 12px; white-space: nowrap; }
-.routing-launch.is-active { border-color: #777; background: #ffffff10; }
+.routing-footnote { margin-top: 9px; color: #98a2b3; font-size: 11px; line-height: 1.65; }
+.routing-default-line {
+  display: flex; flex-wrap: wrap; gap: 2px 6px; align-items: baseline; min-width: 0;
+  margin: 0 4px 8px; color: #667085; font-size: 11.5px; line-height: 1.5;
+}
+.routing-default-line strong { overflow: hidden; color: #182230; font-weight: 560; text-overflow: ellipsis; white-space: nowrap; }
+.routing-default-line.is-missing strong { color: #a63636; }
+.routing-default-line small { color: #98a2b3; font-size: 11px; }
+.composer .routing-launch {
+  height: 32px; min-height: 32px; padding: 0 10px; gap: 5px;
+  color: #2b3648; font-size: 12px; white-space: nowrap;
+}
+.routing-launch.is-active { border-color: #9cb3d4; background: #eef3fa; color: #223a5e; }
 @media (max-width: 1100px) {
-  .routing-backdrop { display: block; position: absolute; inset: 68px 0 0; z-index: 9; border: 0; background: #0008; backdrop-filter: blur(3px); }
-  .routing-panel { position: absolute; right: 0; top: 68px; bottom: 0; z-index: 10; width: min(388px, calc(100vw - 24px)); height: auto; box-shadow: -16px 0 60px #0009; }
+  .routing-backdrop { display: block; position: absolute; inset: 54px 0 0; z-index: 9; border: 0; background: rgba(24, 34, 48, 0.22); backdrop-filter: blur(2px); }
+  .routing-panel { position: absolute; right: 0; top: 54px; bottom: 0; z-index: 10; width: min(340px, calc(100vw - 24px)); height: auto; box-shadow: -14px 0 42px rgba(15, 23, 42, 0.12); }
 }
 @media (max-width: 760px) {
-  .routing-backdrop, .routing-panel { top: 58px; }
-  .routing-panel-content { padding: 18px 16px 28px; }
-  .routing-panel-header { padding: 12px 16px; }
+  .routing-backdrop, .routing-panel { top: 52px; }
+  .routing-panel-content { padding: 16px 14px 24px; }
+  .routing-panel-header { padding: 10px 14px; }
   .routing-default-line { font-size: 11px; }
-  .composer .routing-launch { height: 40px; min-height: 40px; }
+  .composer .routing-launch { height: 36px; min-height: 36px; }
 }

@@ -38,6 +38,7 @@ function Invoke-OmniDocker {
     # the Compose settings that this project understands; never echo values.
     $previous = [Environment]::GetEnvironmentVariable('WSLENV', 'Process')
     $names = @('COMPOSE_PROJECT_NAME', 'OMNI_PUBLIC_PORT', 'OMNI_ALLOWED_ORIGINS',
+        'OMNI_AUTH_MODE', 'OMNI_HOST_NAME',
         'OMNI_ENABLE_DEMO', 'OMNI_ENABLE_AGENT', 'OMNI_CHECKPOINT_SCHEMA',
         'OMNI_POSTGRES_PASSWORD', 'OMNI_UID', 'OMNI_GID', 'OMNI_IMAGE', 'OMNI_RELEASE_IMAGE',
         'OMNI_ENABLE_TOOLS', 'OMNI_INSTANCE_ID', 'OMNI_WORKSPACE_BROKER_URL', 'OMNI_SANDBOX_IMAGE', 'COMPOSE_PROFILES',
@@ -284,10 +285,13 @@ function Initialize-OmniExistingImage {
     $images = @($Context.OwnedImages | Select-Object -Unique)
     $current = @(Invoke-OmniDocker -Arguments @('image', 'inspect', $Context.Image, '--format', '{{.Id}}'))
     if ($LASTEXITCODE -eq 0) {
-        if ($images.Count -gt 0 -and ($images.Count -ne 1 -or $current.Count -ne 1 -or $current[0] -ne $images[0])) {
+        if (-not $Context.PinnedRelease -and $images.Count -gt 0 -and ($images.Count -ne 1 -or $current.Count -ne 1 -or $current[0] -ne $images[0])) {
             throw 'The project image tag does not match its existing containers; run start.ps1 without -NoBuild.'
         }
         return
+    }
+    if ($Context.PinnedRelease) {
+        throw 'The pinned release image is not present in the local Docker engine.'
     }
     if ($images.Count -ne 1) { throw 'No safely attributable project image exists. Run start.ps1 without -NoBuild.' }
     Invoke-OmniDocker -Arguments @('tag', $images[0], $Context.Image) | Out-Null

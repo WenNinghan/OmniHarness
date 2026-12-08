@@ -1,4 +1,4 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param([switch]$NoBuild, [switch]$StartEngine)
 . (Join-Path $PSScriptRoot 'common.ps1')
 
@@ -6,6 +6,9 @@ try {
     if ($StartEngine) { Start-OmniWslEngine }
     Assert-OmniDocker
     Initialize-OmniDirectories
+    if (-not $env:OMNI_HOST_NAME -and $env:COMPUTERNAME) {
+        $env:OMNI_HOST_NAME = $env:COMPUTERNAME
+    }
     Invoke-OmniCompose -Arguments @('config', '--quiet')
     $context = Get-OmniComposeContext
     if ($context.PinnedRelease) {
@@ -24,7 +27,8 @@ try {
     $endpoint = Invoke-OmniDocker -Arguments (@('compose') + $baseArguments + @('port', 'api', '8787'))
     if ($LASTEXITCODE -ne 0) { throw 'Services started, but the UI port could not be resolved. Run scripts/doctor.ps1.' }
     Write-Host "Open http://$(($endpoint -join '').Trim())"
-    Write-Host 'Pair your browser by running .\scripts\pair.ps1. Existing paired sessions remain usable.'
+    $boundLabel = if ($env:OMNI_HOST_NAME) { $env:OMNI_HOST_NAME } else { 'localhost' }
+    Write-Host "Auto-bound to this computer ($boundLabel) — open the URL directly in your browser (no pairing code needed)."
     Write-Host 'Agent and tool execution require explicit enablement. Pinned releases restart without rebuilding local source.'
 } catch {
     Write-Error $_.Exception.Message -ErrorAction Continue

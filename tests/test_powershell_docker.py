@@ -183,3 +183,22 @@ def test_no_build_derives_missing_tag_from_verified_owned_image_id():
         "Initialize-OmniExistingImage $context; 'ok'",
     )
     assert result.returncode == 0 and result.stdout.strip() == "ok"
+
+
+def test_pinned_release_allows_recreating_older_owned_containers_when_image_exists():
+    result = run_powershell(
+        "function Invoke-OmniDocker { param([string[]]$Arguments); $global:LASTEXITCODE=0; "
+        "return ('sha256:' + ('b' * 64)) }; "
+        "$context=@{Image=('sha256:' + ('b' * 64));PinnedRelease=$true;OwnedImages=@(('sha256:' + ('a' * 64)),('sha256:' + ('c' * 64)))}; "
+        "Initialize-OmniExistingImage $context; 'ok'",
+    )
+    assert result.returncode == 0 and result.stdout.strip() == "ok"
+
+
+def test_pinned_release_rejects_missing_local_image():
+    result = run_powershell(
+        "function Invoke-OmniDocker { param([string[]]$Arguments); $global:LASTEXITCODE=1; return }; "
+        "$context=@{Image=('sha256:' + ('b' * 64));PinnedRelease=$true;OwnedImages=@(('sha256:' + ('a' * 64)))}; "
+        "Initialize-OmniExistingImage $context",
+    )
+    assert result.returncode != 0 and "pinned release image is not present" in result.stderr

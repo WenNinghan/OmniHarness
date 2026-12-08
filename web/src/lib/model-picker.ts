@@ -69,10 +69,45 @@ export function formatOutputLimit(tokens: number): string {
   return tokens >= 1000 && tokens % 1000 === 0 ? `${tokens / 1000}K` : tokens.toLocaleString('en-US')
 }
 
+export type ModelRoleTier = 'thinking' | 'execution' | 'other' | 'demo'
+export type GroupingMode = 'tier' | 'family'
+
+export const THINKING_PRIORITY = ['kimi-k3.1-pro', 'minimax-m4', 'glm-5.4', 'qwen4-max', 'deepseek-v4-pro'] as const
+export const EXECUTION_PRIORITY = [
+  'deepseek-v4.1-flash',
+  'deepseek-flash',
+  'glm-5.3-flash',
+  'qwen3.6-plus',
+  'qwen3.5-plus',
+  'qwen3.8-flash',
+  'qwen3.8-max',
+  'minimax-m3.1-flash',
+  'hy4flash',
+] as const
+
+export function modelRoleTier(model: Pick<ModelConfig, 'model_name' | 'adapter_type'>): ModelRoleTier {
+  if (model.adapter_type === 'mock') return 'demo'
+  const name = model.model_name.toLowerCase()
+  if ((THINKING_PRIORITY as readonly string[]).includes(name)) return 'thinking'
+  if ((EXECUTION_PRIORITY as readonly string[]).includes(name)) return 'execution'
+  if (/-(flash|mini|haiku|lite|turbo|fast)(?:[-.]|$)/i.test(name)) return 'execution'
+  if (/-(pro|max|opus|sonnet|prime)(?:[-.]|$)|^(o[134]|gpt-5)/i.test(name)) return 'thinking'
+  return 'other'
+}
+
+export function modelTierLabel(tier: ModelRoleTier): string {
+  switch (tier) {
+    case 'thinking': return '思考层 · Think / Plan / Review'
+    case 'execution': return '执行层 · Dispatch / Execute'
+    case 'other': return '其他备选'
+    case 'demo': return '离线演示'
+  }
+}
+
 export function filterModels(models: ModelConfig[], query: string): ModelConfig[] {
   const words = query.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean)
   return models.filter(model => {
-    const text = `${modelDisplayName(model)} ${model.model_name} ${modelFamily(model)} ${modelHost(model)}`.toLocaleLowerCase()
+    const text = `${modelDisplayName(model)} ${model.model_name} ${modelFamily(model)} ${modelTierLabel(modelRoleTier(model))} ${modelHost(model)}`.toLocaleLowerCase()
     return words.every(word => text.includes(word))
   })
 }
@@ -86,6 +121,43 @@ export function groupModels(models: ModelConfig[]): { family: string; models: Mo
     groups.set(family, rows)
   }
   return [...groups.entries()].map(([family, items]) => ({ family, models: items }))
+}
+
+function tierSortIndex(model: Pick<ModelConfig, 'model_name'>, list: readonly string[]): number {
+  const index = list.indexOf(model.model_name.toLowerCase())
+  return index === -1 ? Number.MAX_SAFE_INTEGER : index
+}
+
+export function groupModelsByTier(models: ModelConfig[], stage?: Stage): { family: string; models: ModelConfig[] }[] {
+  const buckets = new Map<ModelRoleTier, ModelConfig[]>()
+  for (const model of models) {
+    const tier = modelRoleTier(model)
+    const rows = buckets.get(tier) ?? []
+    rows.push(model)
+    buckets.set(tier, rows)
+  }
+  const sortWithPriority = (items: ModelConfig[], list: readonly string[]) =>
+    items
+      .map((item, idx) => ({ item, idx, rank: tierSortIndex(item, list) }))
+      .sort((a, b) => (a.rank - b.rank) || (a.idx - b.idx))
+      .map(entry => entry.item)
+
+  const order: ModelRoleTier[] = stage === 'dispatch' || stage === 'execute'
+    ? ['execution', 'thinking', 'other', 'demo']
+    : ['thinking', 'execution', 'other', 'demo']
+
+  const result: { family: string; models: ModelConfig[] }[] = []
+  for (const tier of order) {
+    const items = buckets.get(tier)
+    if (!items?.length) continue
+    const sorted = tier === 'thinking'
+      ? sortWithPriority(items, THINKING_PRIORITY)
+      : tier === 'execution'
+        ? sortWithPriority(items, EXECUTION_PRIORITY)
+        : items
+    result.push({ family: modelTierLabel(tier), models: sorted })
+  }
+  return result
 }
 
 export function evidencePrice(model: ModelConfig, evidence: EvidenceDraft): ModelPrice | null {

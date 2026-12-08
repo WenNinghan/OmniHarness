@@ -72,7 +72,8 @@ def test_no_command_evidence_and_missing_cache_are_not_success_or_zero(environme
 
 
 def test_observation_requires_local_authentication(environment):
-    client = environment[3]
+    settings, _, _, client = environment
+    settings.auth_mode = "pairing"
     _, _, result = create_chat(client)
     client.post("/api/v1/auth/logout")
     assert client.get(f"/api/v1/runs/{result['run_id']}/observation").status_code == 401

@@ -163,6 +163,7 @@ async def test_disabled_provider_does_not_consume_budget(environment):
 
 def test_budget_endpoint_requires_session_and_never_initializes(environment):
     settings, engine, factory, client = environment
+    settings.auth_mode = "pairing"
     _, _, queued = create_chat(client)
     path = budget_path(queued["run_id"])
     anonymous = TestClient(create_app(settings, engine))

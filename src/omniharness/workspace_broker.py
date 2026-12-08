@@ -295,13 +295,36 @@ class ListRequest(WorkspaceRequest):
 class SearchRequest(WorkspaceRequest):
     query: str = Field(min_length=1, max_length=1000)
     limit: int = Field(default=100, ge=1, le=1000)
+    path_prefix: str = Field(default=".", min_length=1, max_length=4096)
+    case_sensitive: bool = True
+
+
+class OutlineRequest(WorkspaceRequest):
+    path_prefix: str = Field(default=".", min_length=1, max_length=4096)
+    max_files: int = Field(default=80, ge=1, le=200)
+
+
+class PatchEditPayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    target: str = Field(min_length=1, max_length=16 * 1024 * 1024)
+    replacement: str = Field(max_length=16 * 1024 * 1024)
+    replace_all: bool = False
 
 
 class PatchRequest(PathRequest):
-    content: str = Field(max_length=16 * 1024 * 1024)
+    content: str | None = Field(default=None, max_length=16 * 1024 * 1024)
+    edits: list[PatchEditPayload] | None = Field(default=None, min_length=1, max_length=50)
     expected_sha256: str | None = Field(pattern=r"^[0-9a-f]{64}$")
     operation_id: str = Field(pattern=r"^[A-Za-z0-9_-]{1,128}$")
     run_id: str = Field(pattern=r"^[A-Za-z0-9_-]{1,128}$")
+
+    @model_validator(mode="after")
+    def validate_patch_mode(self):
+        if (self.content is None) == (self.edits is None):
+            raise ValueError("Provide either content or edits, not both")
+        if self.edits is not None and self.expected_sha256 is None:
+            raise ValueError("edits requires expected_sha256")
+        return self
 
 
 class SnapshotRequest(WorkspaceRequest):
@@ -359,6 +382,9 @@ def create_broker_app(
             "recovery_corrupt": 409,
             "recovery_incomplete": 409,
             "file_busy": 409,
+            "edit_target_not_found": 409,
+            "edit_target_ambiguous": 409,
+            "invalid_patch": 422,
             "native_helper_unavailable": 503,
             "native_result_unknown": 409,
             "registry_unavailable": 503,
@@ -389,11 +415,22 @@ def create_broker_app(
 
     @app.post("/workspaces/{workspace_id}/search")
     def search(workspace_id: str, body: SearchRequest):
-        return io.search(workspace_id, instance_id, body.policy_version, body.query, body.limit)
+        return io.search(
+            workspace_id, instance_id, body.policy_version, body.query, body.limit,
+            path_prefix=body.path_prefix, case_sensitive=body.case_sensitive,
+        )
+
+    @app.post("/workspaces/{workspace_id}/outline")
+    def outline(workspace_id: str, body: OutlineRequest):
+        return io.outline(
+            workspace_id, instance_id, body.policy_version,
+            path_prefix=body.path_prefix, max_files=body.max_files,
+        )
 
     @app.post("/workspaces/{workspace_id}/patch")
     def patch(workspace_id: str, body: PatchRequest):
-        return io.patch(workspace_id, instance_id, **body.model_dump())
+        payload = {k: v for k, v in body.model_dump().items() if v is not None or k == "expected_sha256"}
+        return io.patch(workspace_id, instance_id, **payload)
 
     @app.post("/workspaces/{workspace_id}/snapshot")
     def snapshot(workspace_id: str, body: SnapshotRequest):

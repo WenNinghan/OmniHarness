@@ -1,10 +1,20 @@
-.action-requirements { margin: 10px 0; padding: 12px 14px; border: 1px solid var(--border, #333); border-radius: 10px; background: rgba(255,255,255,.025); font-size: 13px; }
-.action-requirements summary { cursor: pointer; font-weight: 600; }
-.action-requirements summary span { color: #999; font-weight: 400; margin-left: 6px; }
-.action-requirements p { color: #a5a5aa; margin: 8px 0; line-height: 1.5; }
-.action-toggle { display: flex; align-items: center; gap: 8px; margin: 10px 0; }
-.action-entry { display: grid; gap: 7px; margin: 10px 0; padding: 10px; border: 1px solid #343438; border-radius: 8px; }
-.action-entry-head { display: flex; gap: 8px; }
-.action-entry input, .action-entry select { width: 100%; min-width: 0; padding: 7px 9px; color: inherit; background: #19191b; border: 1px solid #424247; border-radius: 6px; }
-.action-entry input[type="checkbox"] { width: auto; }
-.action-entry button, .action-add { color: inherit; background: transparent; border: 1px solid #424247; border-radius: 6px; padding: 6px 10px; cursor: pointer; }
+.action-requirements {
+  margin: 8px 0; padding: 10px 13px; border: 1px solid #eaeef4; border-radius: 9px;
+  background: #fafbfd; font-size: 12.5px; color: #2b3648;
+}
+.action-requirements summary { cursor: pointer; font-weight: 560; color: #182230; }
+.action-requirements summary span { color: #667085; font-weight: 400; margin-left: 6px; }
+.action-requirements p { color: #667085; margin: 7px 0; line-height: 1.55; }
+.action-toggle { display: flex; align-items: center; gap: 8px; margin: 8px 0; }
+.action-entry { display: grid; gap: 6px; margin: 8px 0; padding: 9px; border: 1px solid #eaeef4; border-radius: 8px; background: #ffffff; }
+.action-entry-head { display: flex; gap: 7px; }
+.action-entry input, .action-entry select {
+  width: 100%; min-width: 0; padding: 6px 9px; color: #182230; background: #ffffff;
+  border: 1px solid #dce3ee; border-radius: 7px; font-size: 12px;
+}
+.action-entry input[type="checkbox"] { width: auto; accent-color: #2f4a73; }
+.action-entry button, .action-add {
+  color: #2b3648; background: #ffffff; border: 1px solid #dce3ee; border-radius: 7px;
+  padding: 5px 10px; font-size: 12px; cursor: pointer;
+}
+.action-entry button:hover, .action-add:hover { background: #f1f4f8; border-color: #b8c6db; }

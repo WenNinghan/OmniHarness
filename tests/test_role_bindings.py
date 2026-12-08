@@ -78,6 +78,7 @@ def test_disabled_model_cannot_be_bound(environment):
 
 def test_bindings_endpoint_requires_session_and_request_header(environment):
     settings, engine, _, client = environment
+    settings.auth_mode = "pairing"
     anonymous = TestClient(create_app(settings, engine))
     assert anonymous.get(PATH).status_code == 401
     assert anonymous.put(PATH, json={"bindings": []}, headers={"X-Omni-Request": "1"}).status_code == 401

@@ -216,6 +216,43 @@ def native_path_identity(path: str) -> dict:
         return {**last, "filesystem": filesystem.value}
 
 
+def apply_patch_edits(original_text: str, edits: list[dict]) -> str:
+    """Apply sequential exact target-block replacements, rejecting missing or ambiguous blocks."""
+    if not isinstance(edits, list) or not 1 <= len(edits) <= 50:
+        _fail("invalid_patch", "Edits must be a non-empty list of at most 50 edit hunks.")
+    current_text = original_text
+    for item in edits:
+        if not isinstance(item, dict):
+            _fail("invalid_patch", "Each edit hunk must be an object.")
+        target = item.get("target")
+        replacement = item.get("replacement")
+        replace_all = item.get("replace_all", False)
+        if not isinstance(target, str) or not target or not isinstance(replacement, str) or type(replace_all) is not bool:
+            _fail("invalid_patch", "Each edit hunk requires non-empty target, string replacement, and boolean replace_all.")
+        count = current_text.count(target)
+        use_target, use_replacement = target, replacement
+        if count == 0 and "\r\n" in current_text and "\r\n" not in target and "\n" in target:
+            t_crlf = target.replace("\n", "\r\n")
+            crlf_count = current_text.count(t_crlf)
+            if crlf_count > 0:
+                count = crlf_count
+                use_target = t_crlf
+                use_replacement = replacement if "\r\n" in replacement else replacement.replace("\n", "\r\n")
+        if count == 0:
+            _fail("edit_target_not_found", "Edit target block was not found in the file.")
+        if count > 1 and not replace_all:
+            _fail(
+                "edit_target_ambiguous",
+                "Edit target matched multiple locations; include more surrounding context or set replace_all.",
+            )
+        current_text = (
+            current_text.replace(use_target, use_replacement)
+            if replace_all
+            else current_text.replace(use_target, use_replacement, 1)
+        )
+    return current_text
+
+
 class WorkspaceIO:
     def __init__(
         self, registry: WorkspaceRegistry, storage_root: Path, *, protected_roots: tuple[Path, ...],
@@ -431,11 +468,18 @@ class WorkspaceIO:
                 (pending if item["kind"] == "directory" else files).append(item["path"])
         return sorted(files)
 
-    def search(self, workspace_id: str, instance_id: str, policy_version: int, query: str, limit: int = 100) -> dict:
+    def search(
+        self, workspace_id: str, instance_id: str, policy_version: int, query: str, limit: int = 100,
+        *, path_prefix: str = ".", case_sensitive: bool = True,
+    ) -> dict:
         if not query or len(query) > 1000 or not 1 <= limit <= 1000:
             _fail("invalid_search", "Search requires a literal query and a bounded result limit.")
+        prefix = _relative(path_prefix, directory=True)
+        needle = query if case_sensitive else query.casefold()
         matches = []
         for path in self._files(workspace_id, instance_id, policy_version):
+            if prefix != "." and path != prefix and not path.startswith(prefix + "/"):
+                continue
             try:
                 result = self.read(workspace_id, instance_id, policy_version, path)
             except WorkspaceError as exc:
@@ -443,17 +487,53 @@ class WorkspaceIO:
                     continue
                 raise
             for number, line in enumerate(result["content"].splitlines(), 1):
-                if query in line:
+                haystack = line if case_sensitive else line.casefold()
+                if needle in haystack:
                     matches.append({"path": path, "line": number, "text": line[:2000], "sha256": result["sha256"]})
                     if len(matches) == limit:
                         return {"matches": matches, "truncated": True}
         return {"matches": matches, "truncated": False}
 
+    def outline(
+        self, workspace_id: str, instance_id: str, policy_version: int,
+        *, path_prefix: str = ".", max_files: int = 80,
+    ) -> dict:
+        from .workspace_outline import extract_file_outline
+        if not 1 <= max_files <= 200:
+            _fail("invalid_outline", "Outline requires a bounded max_files limit (1..200).")
+        prefix = _relative(path_prefix, directory=True)
+        code_exts = {".py", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"}
+        outlined = []
+        truncated = False
+        for path in self._files(workspace_id, instance_id, policy_version):
+            if prefix != "." and path != prefix and not path.startswith(prefix + "/"):
+                continue
+            if Path(path).suffix.lower() not in code_exts:
+                continue
+            if len(outlined) >= max_files:
+                truncated = True
+                break
+            try:
+                result = self.read(workspace_id, instance_id, policy_version, path)
+            except WorkspaceError as exc:
+                if exc.code in ("not_text", "file_too_large"):
+                    continue
+                raise
+            outlined.append(extract_file_outline(path, result["content"], sha256=result["sha256"]))
+        return {
+            "schema_version": 1,
+            "path_prefix": prefix,
+            "files_outlined": len(outlined),
+            "truncated": truncated,
+            "files": outlined,
+        }
+
     def patch(
         self, workspace_id: str, instance_id: str, policy_version: int, *, path: str,
-        content: str, expected_sha256: str | None, operation_id: str, run_id: str,
+        content: str | None = None, edits: list[dict] | None = None,
+        expected_sha256: str | None, operation_id: str, run_id: str,
     ) -> dict:
-        """Replace one UTF-8 file, or create if expected_sha256 is None.
+        """Replace or surgically edit one UTF-8 file, or create if expected_sha256 is None.
 
         Existing parents must already exist. There is deliberately no delete or
         mkdir interface. Recovery material is durable before the original write.
@@ -464,11 +544,17 @@ class WorkspaceIO:
             _fail("lease_required", "A workspace write lease is required.")
         _identifier(operation_id)
         _identifier(run_id)
+        if (content is None) == (edits is None):
+            _fail("invalid_patch", "Provide either content or edits, not both.")
+        if edits is not None and expected_sha256 is None:
+            _fail("invalid_version", "Hunk edits require expected_sha256 of an existing file.")
         if expected_sha256 is not None and not re.fullmatch(r"[0-9a-f]{64}", expected_sha256):
             _fail("invalid_version", "Expected version must be a SHA-256 digest or null for a new file.")
-        payload = content.encode("utf-8")
-        if len(payload) > self.max_file_bytes:
-            _fail("file_too_large", "Replacement exceeds the configured file limit.")
+        payload: bytes | None = None
+        if content is not None:
+            payload = content.encode("utf-8")
+            if len(payload) > self.max_file_bytes:
+                _fail("file_too_large", "Replacement exceeds the configured file limit.")
         target = self._authorize(grant, path, write=True)
         # A write never grants implicit access to a read-excluded original.
         self._authorize(grant, path)
@@ -483,7 +569,9 @@ class WorkspaceIO:
             # The parent chain stays pinned during recovery and the write.
             with self._parents(target, grant):
                 if creating:
+                    assert content is not None and payload is not None
                     original = b""
+                    resolved_content = content
                     record = self._recovery(record_dir, grant, path, original, None, payload, run_id)
                     with self._file(target, write=True, create=True, grant=grant) as stream:
                         self._write(stream, payload)
@@ -492,6 +580,18 @@ class WorkspaceIO:
                         original = stream.read(self.max_file_bytes + 1)
                         if len(original) > self.max_file_bytes or _digest(original) != expected_sha256:
                             _fail("version_conflict", "File changed since it was read; the patch was not applied.")
+                        if edits is not None:
+                            try:
+                                original_text = original.decode("utf-8")
+                            except UnicodeDecodeError:
+                                _fail("not_text", "Hunk edits require a valid UTF-8 text file.")
+                            resolved_content = apply_patch_edits(original_text, edits)
+                            payload = resolved_content.encode("utf-8")
+                            if len(payload) > self.max_file_bytes:
+                                _fail("file_too_large", "Replacement exceeds the configured file limit.")
+                        else:
+                            assert content is not None and payload is not None
+                            resolved_content = content
                         record = self._recovery(record_dir, grant, path, original, expected_sha256, payload, run_id)
                         self._write(stream, payload)
                 record["state"] = "completed"
@@ -499,10 +599,15 @@ class WorkspaceIO:
                     self._save_json(record_dir / "result.json", record)
                 except OSError:
                     _fail("write_result_unknown", "File may have changed; reconcile its recovery record before retry.")
-            return {**record, "recovery_id": operation_id, "diff": "".join(difflib.unified_diff(
-                original.decode("utf-8", errors="replace").splitlines(keepends=True),
-                content.splitlines(keepends=True), fromfile=path, tofile=path,
-            ))}
+            return {
+                **record,
+                "recovery_id": operation_id,
+                **({"edit_count": len(edits)} if edits is not None else {}),
+                "diff": "".join(difflib.unified_diff(
+                    original.decode("utf-8", errors="replace").splitlines(keepends=True),
+                    resolved_content.splitlines(keepends=True), fromfile=path, tofile=path,
+                )),
+            }
 
     @staticmethod
     def _write(stream, payload: bytes) -> None:
@@ -742,16 +847,22 @@ class NativeWorkspaceIO:
         if process.returncode:
             _fail("native_result_unknown" if method == "patch" else "native_helper_unavailable",
                   "Native workspace helper failed; reconcile any dispatched write before retry.")
-        if method == "patch" and (
-            result.get("state") != "completed"
-            or result.get("workspace_id") != workspace_id
-            or result.get("instance_id") != instance_id
-            or result.get("policy_version") != policy_version
-            or result.get("run_id") != arguments["run_id"]
-            or result.get("path") != arguments["path"]
-            or result.get("sha256") != _digest(arguments["content"].encode("utf-8"))
-        ):
-            _fail("native_result_unknown", "Native write evidence is incomplete; reconcile before retry.")
+        if method == "patch":
+            expected_digest_ok = (
+                (result.get("sha256") == _digest(arguments["content"].encode("utf-8")))
+                if arguments.get("content") is not None
+                else bool(isinstance(result.get("sha256"), str) and re.fullmatch(r"[0-9a-f]{64}", result["sha256"]))
+            )
+            if (
+                result.get("state") != "completed"
+                or result.get("workspace_id") != workspace_id
+                or result.get("instance_id") != instance_id
+                or result.get("policy_version") != policy_version
+                or result.get("run_id") != arguments["run_id"]
+                or result.get("path") != arguments["path"]
+                or not expected_digest_ok
+            ):
+                _fail("native_result_unknown", "Native write evidence is incomplete; reconcile before retry.")
         return result
 
     def probe(self, workspace_id, instance_id, policy_version):
@@ -763,8 +874,17 @@ class NativeWorkspaceIO:
     def list(self, workspace_id, instance_id, policy_version, path="."):
         return self._call("list", workspace_id, instance_id, policy_version, path=path)
 
-    def search(self, workspace_id, instance_id, policy_version, query, limit=100):
-        return self._call("search", workspace_id, instance_id, policy_version, query=query, limit=limit)
+    def search(self, workspace_id, instance_id, policy_version, query, limit=100, *, path_prefix=".", case_sensitive=True):
+        return self._call(
+            "search", workspace_id, instance_id, policy_version, query=query, limit=limit,
+            path_prefix=path_prefix, case_sensitive=case_sensitive,
+        )
+
+    def outline(self, workspace_id, instance_id, policy_version, *, path_prefix=".", max_files=80):
+        return self._call(
+            "outline", workspace_id, instance_id, policy_version,
+            path_prefix=path_prefix, max_files=max_files,
+        )
 
     def patch(self, workspace_id, instance_id, policy_version, **arguments):
         return self._call("patch", workspace_id, instance_id, policy_version, **arguments)
@@ -833,7 +953,7 @@ def _native_rpc() -> None:
         _fail("unsupported", "The native helper must run on Windows.")
     request = json.loads(sys.stdin.buffer.read(32 * 1024 * 1024).decode("utf-8"))
     method = request["method"]
-    if method not in ("probe", "read", "list", "search", "patch", "snapshot", "operation_result", "rollback"):
+    if method not in ("probe", "read", "list", "search", "outline", "patch", "snapshot", "operation_result", "rollback"):
         _fail("unknown_method", "This helper only supports workspace file operations.")
     grant = WorkspaceGrant(**request["grant"])
     core = WorkspaceIO(
