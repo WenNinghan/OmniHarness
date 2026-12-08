@@ -10,6 +10,7 @@ from omniharness.models import AgentRun, Message, Run, RunEvent
 
 def test_agent_request_fails_closed_without_creating_a_run_or_messages(environment):
     settings, engine, factory, client = environment
+    settings.auth_mode = "pairing"
     model, conversation, _ = create_chat(client)
     with factory() as db:
         before = tuple(db.scalar(select(func.count()).select_from(table)) for table in (Run, Message, RunEvent))
@@ -61,6 +62,7 @@ def test_run_snapshot_workflow_type_is_read_only_and_defaults_for_legacy(environ
 
 def test_agent_runs_only_return_real_nodes_for_this_run_and_require_auth(environment):
     settings, engine, factory, client = environment
+    settings.auth_mode = "pairing"
     model, conversation, first = create_chat(client)
     second = client.post(f"/api/v1/conversations/{conversation['id']}/messages", json={
         "content": "another", "model_config_id": model["id"], "client_request_id": "second",

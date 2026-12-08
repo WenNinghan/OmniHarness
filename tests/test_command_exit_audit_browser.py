@@ -12,7 +12,6 @@ from sqlalchemy import select
 
 from omniharness.api import create_app
 from omniharness.models import Message, Run
-from omniharness.security import create_pairing_code
 from omniharness.services import add_event
 
 
@@ -69,8 +68,6 @@ def test_command_audit_notice_survives_reload_and_mobile(environment, audit_kind
             page = context.new_page()
             page.on("pageerror", lambda error: errors.append(str(error)))
             page.goto(f"http://127.0.0.1:{port}", wait_until="domcontentloaded")
-            page.locator("#pair-code").fill(create_pairing_code(factory))
-            page.get_by_role("button", name="连接工作台").click()
             page.get_by_role("navigation", name="最近对话").get_by_role("button", name="Explain a checkpoint", exact=True).click()
             heading = "命令退出码存在冲突" if audit_kind == "conflict" else "命令退出码核对未完成"
             warning = page.get_by_role("alert" if audit_kind == "conflict" else "status").filter(has_text=heading)

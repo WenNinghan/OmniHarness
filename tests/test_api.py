@@ -23,13 +23,16 @@ def test_m3_preview_stage_does_not_override_agent_readiness(environment):
     assert bootstrap["stage"] == "M4-preview"
     assert bootstrap["agent_available"] is False
     assert client.get("/").json()["stage"] == "M4-preview"
+    settings.auth_mode = "pairing"
     client.cookies.clear()
     unpaired = client.get("/api/v1/bootstrap").json()
     assert unpaired["stage"] == "M4-preview"
     assert unpaired["agent_available"] is False
 
 
-def test_unpaired_browser_cannot_access_private_api(client):
+def test_unpaired_browser_cannot_access_private_api(environment):
+    settings, _, _, client = environment
+    settings.auth_mode = "pairing"
     client.cookies.clear()
     bootstrap = client.get("/api/v1/bootstrap").json()
     assert bootstrap["pairing_required"] is True
@@ -54,7 +57,8 @@ def test_cross_origin_and_missing_request_header_cannot_mutate(client):
 
 
 def test_pairing_code_is_one_use_and_logout_revokes_session(environment):
-    _, _, factory, client = environment
+    settings, _, factory, client = environment
+    settings.auth_mode = "pairing"
     code = create_pairing_code(factory)
     client.cookies.clear()
     response = client.post("/api/v1/auth/pair", json={"code": code})
@@ -265,3 +269,47 @@ def test_invalid_sse_cursor_fails_before_streaming(client, suffix, headers, stat
     response = client.get(f"{path}/events{suffix}", headers=headers)
     assert response.status_code == status
     assert response.json()["detail"]["code"] == "INVALID_CURSOR"
+
+
+def test_local_auto_host_binding_default_and_cross_site_protection(environment, tmp_path):
+    from pydantic import ValidationError
+
+    from omniharness.security import is_local_client_host
+    from omniharness.settings import Settings
+
+    settings, _, _, client = environment
+    assert Settings(_env_file=None).auth_mode == "local_auto"
+    with pytest.raises(ValidationError, match="local_auto"):
+        Settings(
+            _env_file=None,
+            database_url=f"sqlite:///{(tmp_path / 'bad.db').as_posix()}",
+            allow_sqlite=True,
+            allowed_origins="https://public.example.com",
+        )
+
+    client.cookies.clear()
+    bootstrap = client.get("/api/v1/bootstrap")
+    assert bootstrap.status_code == 200
+    payload = bootstrap.json()
+    assert payload["authenticated"] is True
+    assert payload["pairing_required"] is False
+    assert payload["auth_mode"] == "local_auto"
+    assert payload["auto_bound"] is True
+    assert isinstance(payload["bound_host"], str) and payload["bound_host"]
+    assert isinstance(payload["binding_id"], str) and len(payload["binding_id"]) == 16
+    binding_file = settings.data_dir / "host-binding.json"
+    assert binding_file.is_file()
+    stored = json.loads(binding_file.read_text(encoding="utf-8"))
+    assert stored["binding_id"] == payload["binding_id"]
+    assert stored["host_name"] == payload["bound_host"]
+
+    # Direct API access works with zero pairing cookies on this local host.
+    assert client.get("/api/v1/model-configs").status_code == 200
+    assert client.get("/api/v1/conversations").status_code == 200
+
+    # Cross-site browser requests and non-local client IPs remain strictly blocked.
+    cross_get = client.get("/api/v1/model-configs", headers={"Sec-Fetch-Site": "cross-site"})
+    assert cross_get.status_code == 403
+    assert cross_get.json()["detail"]["code"] == "ORIGIN_DENIED"
+    assert is_local_client_host("127.0.0.1") is True
+    assert is_local_client_host("8.8.8.8") is False

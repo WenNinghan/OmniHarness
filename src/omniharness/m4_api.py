@@ -7,7 +7,7 @@ from sqlalchemy import select
 
 from .artifacts import ArtifactStore
 from .m4_reconciliation import ReconciliationRequest, reconcile_tool
-from .m4_rollback import RollbackPatchRequest, rollback_patch
+from .m4_rollback import RollbackPatchRequest, RollbackRunRequest, rollback_patch, rollback_run_patches
 from .m4_services import (
     approval_output,
     artifact_output,
@@ -21,8 +21,10 @@ from .m4_services import (
 )
 from .model_usage import model_binding, normalize_usage
 from .models import Approval, ArtifactVersion, OperationRecord, Run, ToolOperation, Workspace
+from .receipt import build_run_receipt
 from .schemas import ApprovalDecisionRequest, WorkspaceEnabledRequest, WorkspaceRequest
 from .services import ServiceError, api_value, require
+from .verifiers import verify_persisted_run
 from .workspace_client import BrokerClient, read_service_key
 
 
@@ -161,6 +163,22 @@ def create_tools_router(factory, settings):
     @router.post("/tool-operations/{identity}/rollback")
     async def rollback(identity: str, body: RollbackPatchRequest):
         return await rollback_patch(factory, settings, identity, body)
+
+    @router.post("/runs/{identity}/rollback-all")
+    async def rollback_all(identity: str, body: RollbackRunRequest):
+        return await rollback_run_patches(factory, settings, identity, body)
+
+    @router.post("/runs/{identity}/verify")
+    async def verify_run(identity: str):
+        with factory() as db:
+            require(db, Run, identity)
+            return await verify_persisted_run(db, identity, include_plugins=True)
+
+    @router.get("/runs/{identity}/receipt")
+    async def run_receipt(identity: str):
+        with factory() as db:
+            require(db, Run, identity)
+            return await build_run_receipt(db, settings, identity, include_plugins=True)
 
     @router.get("/runs/{identity}/artifacts")
     def artifacts(identity: str):

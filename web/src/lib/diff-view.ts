@@ -21,6 +21,7 @@ export interface PatchDiffInfo {
   beforeSha: string | null
   afterSha: string | null
   recoveryId: string | null
+  editCount: number | null
   truncatedInResult: boolean
   rollback: { action: string; restoredSha: string | null } | null
 }
@@ -86,6 +87,7 @@ export function extractPatchDiff(operation: ToolOperation): PatchDiffInfo | null
   const beforeSha = typeof result.before_sha256 === 'string' ? result.before_sha256 : null
   const afterSha = typeof result.sha256 === 'string' ? result.sha256 : null
   const recoveryId = typeof result.recovery_id === 'string' ? result.recovery_id : null
+  const editCount = typeof result.edit_count === 'number' && Number.isInteger(result.edit_count) ? result.edit_count : null
   const truncatedInResult = result.truncated === true
   const rawRollback =
     result.rollback && typeof result.rollback === 'object' && !Array.isArray(result.rollback)
@@ -98,7 +100,7 @@ export function extractPatchDiff(operation: ToolOperation): PatchDiffInfo | null
           restoredSha: typeof rawRollback.restored_sha256 === 'string' ? rawRollback.restored_sha256 : null,
         }
       : null
-  return { path, diff, beforeSha, afterSha, recoveryId, truncatedInResult, rollback }
+  return { path, diff, beforeSha, afterSha, recoveryId, editCount, truncatedInResult, rollback }
 }
 
 export function compoundMaskingWarning(operation: ToolOperation): string | null {

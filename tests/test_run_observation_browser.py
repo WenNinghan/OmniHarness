@@ -13,7 +13,6 @@ from test_m4_reconciliation import unknown  # noqa: F401
 
 from omniharness.api import create_app
 from omniharness.models import Run, ToolOperation
-from omniharness.security import create_pairing_code
 from omniharness.services import add_event
 
 
@@ -56,8 +55,6 @@ def test_unknown_task_resources_cache_and_stale_observation(environment, unknown
                     if request.method == "POST" and "/reconcile" in request.url else None)
             page.add_init_script("localStorage.setItem('omni.details','true')")
             page.goto(f"http://127.0.0.1:{port}", wait_until="domcontentloaded")
-            page.locator("#pair-code").fill(create_pairing_code(factory))
-            page.get_by_role("button", name="连接工作台").click()
             page.get_by_role("navigation", name="最近对话").get_by_role("button", name="Explain a checkpoint", exact=True).click()
             panel = page.locator("section").filter(has=page.get_by_role("heading", name="任务与资源状态", exact=True))
             playwright.expect(panel).to_contain_text("结果或资源需要核对")

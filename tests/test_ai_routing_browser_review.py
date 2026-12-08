@@ -88,8 +88,6 @@ def test_browser_planner_and_run_scope(request, monkeypatch):
             page = browser.new_page(viewport={"width": 1440, "height": 900})
             page.add_init_script(f"localStorage.setItem('omni.model', {json.dumps(model_ids[0])})")
             page.goto(f"http://127.0.0.1:{port}/", wait_until="networkidle")
-            page.locator("#pair-code").fill(create_pairing_code(factory))
-            page.get_by_role("button", name="连接工作台").click()
             page.get_by_text("当前默认模型", exact=True).wait_for()
             page.get_by_role("textbox", name="消息内容").fill("浏览器测试：计算 6 乘 7")
             page.get_by_role("button", name="AI 规划模型").click()

@@ -108,3 +108,99 @@ async def rollback_patch(factory, settings, operation_id: str, body: RollbackPat
             },
         )
         return {"operation": tool_output(operation), "rollback": rollback_record}
+
+
+class RollbackRunRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    acknowledge_manual_rollback: Literal[True]
+    client_request_id: str = Field(min_length=1, max_length=100)
+
+
+async def rollback_run_patches(factory, settings, run_id: str, body: RollbackRunRequest) -> dict:
+    """Fail-closed reverse-order rollback of all completed un-reverted patches in a Run."""
+    with factory.begin() as db:
+        run = require(db, Run, run_id)
+        if run.status not in TERMINAL:
+            _reject("ROLLBACK_RUN_ACTIVE", "请等待当前任务结束后再执行批量回滚。")
+        if not run.workspace_id:
+            _reject("WORKSPACE_DISABLED", "该任务未关联授权工作区。")
+        workspace_row = db.get(Workspace, run.workspace_id)
+        if workspace_row is None or not workspace_row.enabled:
+            _reject("WORKSPACE_DISABLED", "工作区已停用或不存在，无法回滚。")
+        if db.get(WorkspaceLease, run.workspace_id) is not None:
+            _reject("WORKSPACE_LEASE_ACTIVE", "工作区当前正被活动任务占用，请等待任务结束后再回滚。")
+
+        ws_snap = (run.config_snapshot or {}).get("workspace") or {}
+        policy_version = ws_snap.get("policy_version")
+        if (
+            ws_snap.get("id") != run.workspace_id
+            or not isinstance(policy_version, int)
+            or policy_version < 1
+            or ws_snap.get("broker_endpoint") != settings.workspace_broker_url
+            or (ws_snap.get("grant") or {}).get("instance_id") != settings.instance_id
+        ):
+            _reject("ROLLBACK_SERVICE_CHANGED", "工作区服务配置与运行快照不一致，拒绝跨配置回滚。")
+
+        ops = list(
+            db.scalars(
+                select(ToolOperation)
+                .where(
+                    ToolOperation.run_id == run_id,
+                    ToolOperation.tool_name == "workspace_patch",
+                    ToolOperation.status == "completed",
+                )
+                .order_by(ToolOperation.created_at.desc(), ToolOperation.id.desc())
+            )
+        )
+        targets: list[dict[str, str]] = []
+        seen_latest_sha_by_path: dict[str, str] = {}
+        for op in ops:
+            res = op.result if isinstance(op.result, dict) else {}
+            if res.get("error") or isinstance(res.get("rollback"), dict):
+                continue
+            after_sha = res.get("sha256")
+            path = (op.parameters or {}).get("path") or res.get("path")
+            if not isinstance(after_sha, str) or not isinstance(path, str):
+                _reject("ROLLBACK_VERSION_MISMATCH", "存在缺少版本校验信息的补丁，已中止整批回滚。")
+            targets.append(
+                {
+                    "operation_id": op.id,
+                    "fingerprint": op.binding_fingerprint,
+                    "expected_sha256": after_sha,
+                    "path": path,
+                }
+            )
+            # Only the newest un-reverted patch per path must match current disk state pre-flight.
+            seen_latest_sha_by_path.setdefault(path, after_sha)
+
+        workspace_id = run.workspace_id
+
+    if not targets:
+        return {"run_id": run_id, "rolled_back_count": 0, "items": []}
+
+    # Fail-closed pre-flight: verify every touched file still matches the latest Run patch SHA256.
+    broker = BrokerClient(settings)
+    for path, expected_sha in seen_latest_sha_by_path.items():
+        current = await broker.request(workspace_id, policy_version, "read", path=path)
+        if current.get("sha256") != expected_sha:
+            _reject(
+                "ROLLBACK_DRIFT_DETECTED",
+                f"文件 {path} 已在任务结束后被外部修改，拒绝执行批量回滚以防覆盖人工改动。",
+            )
+
+    rolled_back: list[dict] = []
+    for index, item in enumerate(targets):
+        req = RollbackPatchRequest(
+            fingerprint=item["fingerprint"],
+            expected_sha256=item["expected_sha256"],
+            acknowledge_manual_rollback=True,
+            client_request_id=f"{body.client_request_id}:{index}"[:100],
+        )
+        outcome = await rollback_patch(factory, settings, item["operation_id"], req)
+        rolled_back.append(outcome)
+
+    return {
+        "run_id": run_id,
+        "rolled_back_count": len(rolled_back),
+        "items": rolled_back,
+    }

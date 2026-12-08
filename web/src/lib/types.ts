@@ -136,7 +136,11 @@ export const roleDescriptions: Record<AgentRole, string> = {
   execute: '实际产出结果与调用工具', review: '复核输出、发现遗漏',
   verifier: '独立验收并给出结论',
 }
-export interface Bootstrap { version: string; authenticated: boolean; pairing_required: boolean; demo_enabled: boolean; stage: string; agent_available?: boolean; v6_preview?: boolean; stage_workflow_version?: string; workspace_workflow_version?: string }
+export interface Bootstrap {
+  version: string; authenticated: boolean; pairing_required: boolean;
+  auth_mode?: 'local_auto' | 'pairing'; auto_bound?: boolean; bound_host?: string | null; binding_id?: string | null
+  demo_enabled: boolean; stage: string; agent_available?: boolean; v6_preview?: boolean; stage_workflow_version?: string; workspace_workflow_version?: string
+}
 export const terminalStatuses = new Set<RunStatus>(['completed', 'cancelled', 'failed', 'interrupted'])
 export const statusLabels: Record<RunStatus, string> = {
   queued: '等待运行', running: '正在生成', cancel_requested: '正在停止',
@@ -185,4 +189,241 @@ export const stageLabels: Record<Stage, string> = { think: '思考', plan: '任�
 export const stageDescriptions: Record<Stage, string> = {
   think: '理解目标与约束', plan: '制定步骤与验收条件', dispatch: '分配子任务与依赖',
   execute: '根据已分配任务产出结果', review: '根据目标与证据审查结果',
+}
+export interface PluginInfo {
+  id: string | null
+  name: string | null
+  version: string | null
+  kind: string | null
+  status: string | null
+  side_effect: string | null
+}
+export interface IntegrityArtifactStatus {
+  path: string
+  expected_sha256: string
+  actual_sha256: string | null
+  match: boolean
+  present: boolean
+}
+export interface IntegritySummary {
+  baseline_version: string
+  checked_at: string
+  passed: boolean
+  frozen_file_count: number
+  matched_count: number
+  mismatches: string[]
+  artifacts: IntegrityArtifactStatus[]
+  note?: string | null
+}
+export interface SystemOverview {
+  schema_version: 1
+  runtime: {
+    version: string
+    stage: string
+    runtime_profile?: 'standard' | 'lite' | string
+    isolation_tier?: 'hardened_container' | 'standard_local' | 'lite_local_process' | string
+    database_dialect: string
+    agent_available: boolean
+    tools_enabled: boolean
+    auth_mode?: 'local_auto' | 'pairing'
+    auto_bound?: boolean
+    bound_host?: string
+    binding_id?: string
+    review_failure_policy: string
+    review_revision_policy: string
+    stage_workflow_version: string
+    workspace_workflow_version: string
+  }
+  telemetry: {
+    conversations_total: number
+    runs_total: number
+    runs_by_status: Record<string, number>
+    agent_runs_total: number
+    models_total: number
+    models_enabled: number
+    workspaces_total: number
+    workspaces_enabled: number
+    uncertain_tool_operations: number
+    token_totals: {
+      observed_runs_with_usage: number
+      input_tokens: number | null
+      output_tokens: number | null
+    }
+  }
+  plugins: PluginInfo[]
+  verifiers?: {
+    id: string
+    name: string
+    version: string
+    kind: string
+    side_effect: string
+  }[]
+  evaluation: {
+    dataset: {
+      dataset_id: string
+      dataset_version: string
+      dataset_sha256: string
+      total_tasks: number
+      splits: Record<string, number>
+      categories: { research: number; python: number; typescript: number }
+    }
+    integrity: IntegritySummary
+    isolation: {
+      python_mechanism: string
+      typescript_mechanism: string
+      node_tsc_available: boolean
+    }
+  }
+}
+export interface EvalIsolationCheckResult {
+  isolation_probe: {
+    mode: string
+    checked_at: string
+    checks: { name: string; outcome: 'readable' | 'blocked' | 'unknown'; bytes: number | null; content_included: boolean }[]
+    private_data_reachable: boolean | null
+    host_source_on_sys_path: boolean | null
+    environment_key_count: number | null
+    content_included: boolean
+    preventive_isolation: string
+    host_path_leaked: boolean
+    isolation_mechanism?: { python: string; typescript: string }
+    note?: string
+  }
+  integrity: IntegritySummary
+}
+export interface G5SliceMetrics {
+  attempts: number
+  passed: number
+  pass_rate: number | null
+  pass_rate_ci95?: { low: number; high: number; method: string } | null
+  total_tokens: number | null
+  observed_token_attempts: number
+  avg_tokens_per_succeeded_task: {
+    passed_only_mean_tokens: number | null
+    effective_tokens_per_success: number | null
+  }
+  total_duration_seconds: number | null
+  repeat_trial_rate: number | null
+  failed_retry_rate: number | null
+  invalid_action_ratio: number | null
+  invalid_attempt_count: number
+  repeat_variance_mean: number | null
+}
+export interface G5ArmMetrics extends G5SliceMetrics {
+  arm_id: string
+  model_name: string
+  model_config_id: string | null
+  candidate_profile: string
+  pareto_optimal?: boolean
+  splits: Record<string, G5SliceMetrics>
+  categories: Record<string, G5SliceMetrics>
+}
+export interface G5StrategyResult extends G5SliceMetrics {
+  strategy_id: 'baseline' | 'history_memory' | 'fixed_rule' | 'ucb' | 'policy_memory'
+  label: string
+  rationale: string
+  budget_calls: number
+  calls_used: number
+  missing_slots: number
+  selected_arm_counts: Record<string, number>
+  effective_token_savings_vs_baseline_pct: number | null
+  total_token_savings_vs_baseline_pct: number | null
+}
+export interface StrategyAdvisorRecommendation {
+  category: string
+  recommended_arm: string
+  model_name: string | null
+  candidate_profile: string | null
+  observed_pass_rate: number | null
+  effective_tokens_per_success: number | null
+  approval_required: boolean
+  auto_applied: boolean
+  note?: string
+}
+export interface StrategyAdvisorReport {
+  schema_version: 1
+  archive_present: boolean
+  archive_records_total: number
+  governance: {
+    read_only: boolean
+    auto_applied: boolean
+    mutates_scheduler: boolean
+    approval_required: boolean
+    holdout_split_c_excluded: boolean
+    excluded_holdout_c_records: number
+  }
+  metrics: {
+    overall: G5SliceMetrics & {
+      workspace_tool_operations: {
+        total: number
+        invalid_or_uncertain: number
+        invalid_action_ratio: number | null
+      }
+    }
+    arms: G5ArmMetrics[]
+    pareto_frontier_arm_ids?: string[]
+  }
+  comparison: {
+    budget_calls: number
+    same_budget_enforced: boolean
+    eligible_arms: string[]
+    category_policy_from_split_a?: Record<string, string>
+    strategies: G5StrategyResult[]
+    honest_conclusion: string
+    governance_caveat: string
+  }
+  recommendations: StrategyAdvisorRecommendation[]
+}
+export interface HostVerifierFinding {
+  code: string
+  severity: 'HIGH' | 'MEDIUM' | 'LOW' | 'INFO' | string
+  status: 'PASS' | 'FAIL' | 'UNVERIFIED' | 'BLOCKED' | 'DISPUTED' | string
+  location: string
+  message: string
+  recommendation?: string
+}
+export interface HostVerifierResult {
+  verifier_id: string
+  verifier_name: string
+  status: string
+  host_attested: boolean
+  metrics: Record<string, unknown>
+  findings: HostVerifierFinding[]
+}
+export interface RunVerificationReport {
+  schema_version: 1
+  run_id: string
+  run_status: string
+  overall_status: 'PASS' | 'FAIL' | 'UNVERIFIED' | 'BLOCKED' | 'DISPUTED' | string
+  host_attested: boolean
+  zero_llm_calls: boolean
+  verifiers_executed: number
+  actionable_failure_count: number
+  actionable_failures: { verifier_id: string; code: string; location: string; message: string; recommendation?: string }[]
+  results: HostVerifierResult[]
+}
+export interface RunReceipt {
+  receipt_schema: 'omniharness.receipt.v1'
+  payload: {
+    receipt_schema: 'omniharness.receipt.v1'
+    generated_at: string
+    run: Record<string, unknown>
+    event_chain: { count: number; first_sequence: number | null; last_sequence: number | null; chain_sha256: string }
+    usage: { input_tokens: number | null; output_tokens: number | null; total_tokens: number | null; cost_usd: number | null }
+    tool_operations: Record<string, unknown>[]
+    artifact_count: number
+    host_verification: RunVerificationReport
+    epistemic_honesty: {
+      host_attested_facts_only: boolean
+      uncertain_operation_ids: string[]
+      unknown_items: string[]
+      cost_known: boolean
+    }
+  }
+  integrity: {
+    canonical_encoding: string
+    payload_sha256: string
+    binding_id: string | null
+    host_attestation_hmac: string | null
+  }
 }

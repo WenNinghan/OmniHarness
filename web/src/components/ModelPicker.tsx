@@ -3,8 +3,8 @@ import type { CSSProperties, KeyboardEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { Check, ChevronDown, CornerDownLeft, Search, SlidersHorizontal, X } from 'lucide-react'
 import type { ModelConfig, Stage } from '../lib/types.ts'
-import { comparisonMix, evidencePrice, filterModels, formatOutputLimit, formatPriceRatio, groupModels, modelDisplayName, modelFamily, modelHost, parsePricePreferences, pricePreferencesKey, relativePrice, validMix } from '../lib/model-picker.ts'
-import type { PricePreferences } from '../lib/model-picker.ts'
+import { comparisonMix, evidencePrice, filterModels, formatOutputLimit, formatPriceRatio, groupModels, groupModelsByTier, modelDisplayName, modelFamily, modelHost, parsePricePreferences, pricePreferencesKey, relativePrice, validMix } from '../lib/model-picker.ts'
+import type { GroupingMode, PricePreferences } from '../lib/model-picker.ts'
 import { referencePrice } from '../lib/reference-prices.ts'
 import { readRoutingEvidence } from './RoutingEvidence.tsx'
 import './ModelPicker.css'
@@ -45,13 +45,15 @@ export function ModelPicker({ models, value, onChange, label, id, disabled, clas
   const [at, setAt] = useState(() => new Date())
   const [storageError, setStorageError] = useState(false)
   const [inspectedId, setInspectedId] = useState<string | null>(null)
+  const [groupMode, setGroupMode] = useState<GroupingMode>('tier')
   const enabled = useMemo(() => models.filter(model => model.enabled), [models])
   const selected = enabled.find(model => model.id === value)
   const inherited = inherit ? enabled.find(model => model.id === inherit.modelId) : undefined
   // A running task's catalog entry may have changed since submission. Do not
   // display today's price, limits or family as if they were frozen facts.
   const actual = frozenLabel !== undefined ? undefined : value ? selected : inherited
-  const groups = useMemo(() => groupModels(filterModels(enabled, query)), [enabled, query])
+  const buildGroups = (list: ModelConfig[]) => groupMode === 'tier' ? groupModelsByTier(list, stage) : groupModels(list)
+  const groups = useMemo(() => buildGroups(filterModels(enabled, query)), [enabled, query, groupMode, stage])
   const showInherited = Boolean(inherit && (!query.trim() || `继承默认 ${inherited ? modelDisplayName(inherited) : ''}`.toLowerCase().includes(query.toLowerCase())))
   const items = [...(showInherited ? [''] : []), ...groups.flatMap(group => group.models.map(model => model.id))]
   const activeId = items[Math.min(activeIndex, Math.max(0, items.length - 1))]
@@ -72,7 +74,7 @@ export function ModelPicker({ models, value, onChange, label, id, disabled, clas
   const inspectedModel = inspectedId ? enabled.find(model => model.id === inspectedId) : activeModel
   const activeQuote = quote(inspectedModel)
   const activeRatio = ratio(inspectedModel)
-  const subtitle = frozenLabel !== undefined ? frozenSubtitle ?? '本次任务模型 · 已冻结' : value ? selected ? modelHost(selected) : '已选连接不可用' : inherit ? '沿用任务默认模型' : '按系列浏览或搜索'
+  const subtitle = frozenLabel !== undefined ? frozenSubtitle ?? '本次任务模型 · 已冻结' : value ? selected ? modelHost(selected) : '已选连接不可用' : inherit ? '沿用任务默认模型' : '按思考/执行分层或系列浏览'
   const title = frozenLabel !== undefined ? frozenLabel : value ? selected ? modelDisplayName(selected) : '请重新选择模型'
     : inherit ? `${inherit.label ?? '继承默认'}${inherited ? ` · ${modelDisplayName(inherited)}` : ' · 尚未设置'}` : placeholder
 
@@ -101,7 +103,7 @@ export function ModelPicker({ models, value, onChange, label, id, disabled, clas
     setEvidence(readRoutingEvidence())
     setPreferences(readPreferences())
     setAt(new Date())
-    const ordered = [...(inherit ? [''] : []), ...groupModels(enabled).flatMap(group => group.models.map(model => model.id))]
+    const ordered = [...(inherit ? [''] : []), ...buildGroups(enabled).flatMap(group => group.models.map(model => model.id))]
     setActiveIndex(Math.max(0, ordered.indexOf(value)))
     setOpen(true)
   }
@@ -172,7 +174,13 @@ export function ModelPicker({ models, value, onChange, label, id, disabled, clas
       <div ref={panel} className="model-picker-panel" role="dialog" aria-modal="true" aria-label={`${label}选项`} style={position} onKeyDown={trap}>
         <div className="model-picker-mobile-handle" />
         <header className="model-picker-heading"><div><strong>{label}</strong><span>{enabled.length} 个已配置模型</span></div>
-          <button type="button" className="model-picker-close" aria-label="关闭模型选择" onClick={close}><X size={18} /></button></header>
+          <div className="model-picker-heading-actions">
+            <div className="model-picker-mode-toggle" role="group" aria-label="模型分组方式">
+              <button type="button" aria-pressed={groupMode === 'tier'} onClick={() => { setGroupMode('tier'); setActiveIndex(0) }}>分层</button>
+              <button type="button" aria-pressed={groupMode === 'family'} onClick={() => { setGroupMode('family'); setActiveIndex(0) }}>系列</button>
+            </div>
+            <button type="button" className="model-picker-close" aria-label="关闭模型选择" onClick={close}><X size={18} /></button>
+          </div></header>
         <div className="model-picker-search"><Search size={18} aria-hidden="true" /><input ref={search} value={query}
           placeholder="搜索名称、系列或连接…" aria-label="搜索模型" role="combobox" aria-autocomplete="list" aria-expanded="true"
           aria-controls={listId} aria-activedescendant={activeId !== undefined ? `${listId}-${activeId || 'inherit'}` : undefined}
@@ -187,14 +195,16 @@ export function ModelPicker({ models, value, onChange, label, id, disabled, clas
             <div className="model-picker-group-label" aria-hidden="true"><span>{group.family}</span><span>{group.models.length}</span></div>
             {group.models.map(model => {
               const displayName = modelDisplayName(model)
+              const rowFamily = modelFamily(model)
+              const toolsReady = model.capabilities?.tools?.status === 'supported'
               const modelRatio = ratio(model)
               const details = quote(model)
               const hasAlias = model.name.trim().toLowerCase() !== model.model_name.toLowerCase()
               return <div className="model-picker-row" key={model.id}><button type="button" role="option" tabIndex={-1} id={`${listId}-${model.id}`} aria-selected={value === model.id}
                 className="model-picker-option" data-active={activeId === model.id} onMouseMove={() => setActiveIndex(items.indexOf(model.id))} onClick={() => choose(model.id)}
                 title={`${model.model_name} · ${modelHost(model)}\n输出上限 ${model.max_output_tokens.toLocaleString('en-US')} tokens${details ? `\n${details.source}${details.observedAt ? ` · ${details.observedAt}` : ''}\n${details.note ?? ''}` : '\n尚无可比较的价格数据'}`}>
-                <span className={`model-picker-mark family-${group.family.toLowerCase()}`} aria-hidden="true">{group.family.slice(0, 1)}</span>
-                <span className="model-picker-option-copy"><strong>{displayName}</strong><small>输出上限 {formatOutputLimit(model.max_output_tokens)} · {hasAlias ? `${model.model_name} · ` : ''}{modelHost(model)}{model.adapter_type === 'mock' ? ' · MOCK' : ''}</small></span>
+                <span className={`model-picker-mark family-${rowFamily.toLowerCase()}`} aria-hidden="true">{rowFamily.slice(0, 1)}</span>
+                <span className="model-picker-option-copy"><strong>{displayName}</strong><small>输出上限 {formatOutputLimit(model.max_output_tokens)} · {hasAlias ? `${model.model_name} · ` : ''}{modelHost(model)}{toolsReady ? ' · 工具就绪' : ''}{model.adapter_type === 'mock' ? ' · MOCK' : ''}</small></span>
                 <span className="model-picker-price-space" aria-hidden="true" />
                 <span className="model-picker-check">{value === model.id && <Check size={17} aria-hidden="true" />}</span>
               </button><button type="button" tabIndex={-1} className={`model-picker-price ${modelRatio === null ? 'is-unknown' : ''}`}

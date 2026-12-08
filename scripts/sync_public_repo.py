@@ -101,10 +101,18 @@ def sync_allowlist(
         if not src_path.is_file():
             raise FileNotFoundError(f"Allowlisted source file missing: {normalized}")
 
-        use_crlf = dst_path.exists() and (b"\r\n" in dst_path.read_bytes())
+        raw_bytes = src_path.read_bytes()
+        is_binary = (
+            b"\x00" in raw_bytes[:8192]
+            or dst_path.suffix.lower() in {".png", ".jpg", ".jpeg", ".gif", ".webp", ".pdf", ".ico", ".woff", ".woff2"}
+        )
         dst_path.parent.mkdir(parents=True, exist_ok=True)
-        lf_bytes = src_path.read_bytes().replace(b"\r\n", b"\n")
-        out_bytes = lf_bytes.replace(b"\n", b"\r\n") if use_crlf else lf_bytes
+        if is_binary:
+            out_bytes = raw_bytes
+        else:
+            use_crlf = dst_path.exists() and (b"\r\n" in dst_path.read_bytes())
+            lf_bytes = raw_bytes.replace(b"\r\n", b"\n")
+            out_bytes = lf_bytes.replace(b"\n", b"\r\n") if use_crlf else lf_bytes
         dst_path.write_bytes(out_bytes)
 
         if normalized.endswith(".py"):

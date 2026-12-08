@@ -117,7 +117,8 @@ def test_recommendation_discloses_unknowns_and_never_selects_unverified_models(c
 
 
 def test_catalog_routes_require_session_and_local_mutation_header(environment):
-    _, _, _, client = environment
+    settings, _, _, client = environment
+    settings.auth_mode = "pairing"
     client.cookies.clear()
     assert client.get("/api/v1/model-configs/no-id/catalog").status_code == 401
     assert client.post("/api/v1/model-configs/no-id/catalog/import", json={"model_ids": ["alpha"]}).status_code == 401

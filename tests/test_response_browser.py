@@ -16,7 +16,6 @@ from sqlalchemy import select
 from omniharness.api import create_app
 from omniharness.models import Run
 from omniharness.providers import ModelDelta, ProviderError
-from omniharness.security import create_pairing_code
 from omniharness.worker import Worker
 
 
@@ -79,8 +78,6 @@ def test_response_channels_history_and_model_picker(environment):
             page.on("pageerror", lambda error: errors.append(str(error)))
             page.add_init_script(f"localStorage.setItem('omni.model', {json.dumps(models[0]['id'])}); localStorage.setItem('omni.details','false')")
             page.goto(f"http://127.0.0.1:{port}", wait_until="networkidle")
-            page.locator("#pair-code").fill(create_pairing_code(factory))
-            page.get_by_role("button", name="连接工作台").click()
             page.get_by_label("选择模型", exact=True).wait_for()
             playwright.expect(page.get_by_label("选择模型", exact=True)).to_contain_text("100K")
             playwright.expect(page.get_by_label("选择模型", exact=True).locator("small")).to_be_visible()

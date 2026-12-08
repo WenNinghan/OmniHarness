@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { comparisonMix, evidencePrice, filterModels, formatOutputLimit, formatPriceRatio, groupModels, modelDisplayName, parsePricePreferences, relativePrice } from './model-picker.ts'
+import { comparisonMix, evidencePrice, filterModels, formatOutputLimit, formatPriceRatio, groupModels, groupModelsByTier, modelDisplayName, modelRoleTier, parsePricePreferences, relativePrice } from './model-picker.ts'
 import type { ModelPrice } from './model-picker.ts'
 import { emptyEvidence } from './routing-evidence.ts'
 import type { ModelConfig } from './types.ts'
@@ -64,4 +64,52 @@ test('invalid stored preferences fall back and stage volume overrides generic mi
   assert.deepEqual(comparisonMix({ baselineId: '', input: 3, output: 1 }, evidence, 'execute'), { input: 1000, output: 5000, stageBased: true })
   evidence.stages.execute.input = ''
   assert.equal(comparisonMix({ baselineId: '', input: 3, output: 1 }, evidence, 'execute').stageBased, false)
+})
+
+test('role tier grouping separates thinking and execution models with stage-aware ordering', () => {
+  const models = [
+    model('qwen3.6-plus'),
+    model('qwen4-max'),
+    model('glm-5.3-flash'),
+    model('kimi-k3.1-pro'),
+    model('deepseek-v4.1-flash'),
+    model('minimax-m4'),
+    model('glm-5.4'),
+    model('qwen3.8-flash'),
+  ]
+  assert.equal(modelRoleTier(model('kimi-k3.1-pro')), 'thinking')
+  assert.equal(modelRoleTier(model('minimax-m4')), 'thinking')
+  assert.equal(modelRoleTier(model('glm-5.4')), 'thinking')
+  assert.equal(modelRoleTier(model('qwen4-max')), 'thinking')
+  assert.equal(modelRoleTier(model('deepseek-v4.1-flash')), 'execution')
+  assert.equal(modelRoleTier(model('glm-5.3-flash')), 'execution')
+  assert.equal(modelRoleTier(model('qwen3.6-plus')), 'execution')
+
+  const thinkGroups = groupModelsByTier(models, 'think')
+  assert.deepEqual(thinkGroups.map(g => g.family), [
+    '思考层 · Think / Plan / Review',
+    '执行层 · Dispatch / Execute',
+  ])
+  assert.deepEqual(thinkGroups[0].models.map(m => m.model_name), [
+    'kimi-k3.1-pro',
+    'minimax-m4',
+    'glm-5.4',
+    'qwen4-max',
+  ])
+  assert.deepEqual(thinkGroups[1].models.map(m => m.model_name), [
+    'deepseek-v4.1-flash',
+    'glm-5.3-flash',
+    'qwen3.6-plus',
+    'qwen3.8-flash',
+  ])
+
+  const executeGroups = groupModelsByTier(models, 'execute')
+  assert.equal(executeGroups[0].family, '执行层 · Dispatch / Execute')
+  assert.equal(executeGroups[1].family, '思考层 · Think / Plan / Review')
+  assert.deepEqual(filterModels(models, '思考层').map(m => m.model_name).sort(), [
+    'glm-5.4',
+    'kimi-k3.1-pro',
+    'minimax-m4',
+    'qwen4-max',
+  ])
 })

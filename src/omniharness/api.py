@@ -44,7 +44,7 @@ from .schemas import (
     SendMessageRequest,
     StageBindingsRequest,
 )
-from .security import SecretStore, digest, exchange_code, valid_session
+from .security import SecretStore, digest, exchange_code, get_host_binding, request_authenticated
 from .services import (
     TERMINAL,
     ServiceError,
@@ -129,6 +129,9 @@ def create_app(settings: Settings | None = None, engine=None):
             origin = request.headers.get("origin")
             if origin and origin.rstrip("/") not in settings.origins:
                 return JSONResponse({"detail": {"code": "ORIGIN_DENIED", "message": "请求来源不允许。"}}, 403)
+            fetch_site = (request.headers.get("sec-fetch-site") or "").strip().lower()
+            if fetch_site == "cross-site":
+                return JSONResponse({"detail": {"code": "ORIGIN_DENIED", "message": "请求来源不允许。"}}, 403)
             if request.method in {"POST", "PUT", "PATCH", "DELETE"} and request.headers.get("x-omni-request") != "1":
                 return JSONResponse({"detail": {"code": "REQUEST_HEADER_REQUIRED", "message": "缺少本地请求标识。"}}, 403)
         response = await call_next(request)
@@ -160,8 +163,12 @@ def create_app(settings: Settings | None = None, engine=None):
     async def integrity_error(_, __):
         return JSONResponse({"detail": {"code": "CONFLICT", "message": "请求与已有记录冲突，请刷新后重试。"}}, 409)
 
+    def _is_authed(request: Request) -> bool:
+        client_host = request.client.host if request.client else None
+        return request_authenticated(settings, factory, request.cookies.get(COOKIE), client_host)
+
     def authenticated(request: Request):
-        if not valid_session(factory, request.cookies.get(COOKIE)):
+        if not _is_authed(request):
             raise HTTPException(401, detail={"code": "PAIRING_REQUIRED", "message": "请使用本机配对码连接控制台。"})
 
     auth = [Depends(authenticated)]
@@ -177,8 +184,12 @@ def create_app(settings: Settings | None = None, engine=None):
 
     @app.get("/api/v1/bootstrap")
     def bootstrap(request: Request):
-        valid = valid_session(factory, request.cookies.get(COOKIE))
+        valid = _is_authed(request)
+        binding = get_host_binding(settings)
         result = {"version": __version__, "authenticated": valid, "pairing_required": not valid,
+                  "auth_mode": binding["auth_mode"], "auto_bound": binding["auto_bound"],
+                  "bound_host": binding["bound_host"] if valid else None,
+                  "binding_id": binding["binding_id"] if valid else None,
                   "demo_enabled": settings.enable_demo, "stage": "M4-preview",
                   "agent_available": bool(valid and agent_available(settings, engine))}
         if valid:
@@ -206,8 +217,10 @@ def create_app(settings: Settings | None = None, engine=None):
 
     @app.post("/api/v1/auth/logout", dependencies=auth, status_code=204)
     def logout(request: Request):
-        with factory.begin() as db:
-            db.execute(delete(LocalSession).where(LocalSession.token_hash == digest(request.cookies[COOKIE])))
+        token = request.cookies.get(COOKIE)
+        if token:
+            with factory.begin() as db:
+                db.execute(delete(LocalSession).where(LocalSession.token_hash == digest(token)))
         response = Response(status_code=204)
         response.delete_cookie(COOKIE, path="/")
         return response
@@ -416,7 +429,7 @@ def create_app(settings: Settings | None = None, engine=None):
             nonlocal cursor
             heartbeat = time.monotonic()
             while not await request.is_disconnected():
-                if not valid_session(factory, request.cookies.get(COOKIE)):
+                if not _is_authed(request):
                     break
                 with factory() as db:
                     current = require(db, Run, identity)
@@ -444,10 +457,12 @@ def create_app(settings: Settings | None = None, engine=None):
     from .ai_routing import create_ai_routing_router
     from .m4_api import create_broker_grants_router, create_tools_router
     from .model_catalog import create_catalog_router
+    from .system_overview import create_system_overview_router
 
     app.include_router(create_catalog_router(factory, secrets), dependencies=auth)
     app.include_router(create_ai_routing_router(factory, secrets), dependencies=auth)
     app.include_router(create_tools_router(factory, settings), dependencies=auth)
+    app.include_router(create_system_overview_router(factory, settings, engine, lambda: app.state.plugins), dependencies=auth)
     app.include_router(create_broker_grants_router(factory, settings))
 
     @app.get("/api/{path:path}")

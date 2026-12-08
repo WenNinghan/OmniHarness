@@ -311,7 +311,7 @@ def test_prepare_0009_stages_configuration_without_touching_live_helpers(env):
     source.mkdir(parents=True)
     for name in ("broker.json", "controller.toml", "prepared.json"):
         (release.PRIVATE / name).write_text("unchanged-live")
-    env.monkeypatch.setattr(release, "mounted_paths", lambda _: {"data": release.ROOT / ".omniharness/data", "secrets": release.SECRET})
+    env.monkeypatch.setattr(release, "mounted_paths", lambda _: {"data": release.ROOT / ".omniharness" / "data", "secrets": release.SECRET})
     env.monkeypatch.setattr(release, "active_database", lambda _: "omniharness")
     calls = []
     env.monkeypatch.setattr(release, "wsl", lambda *args: calls.append(args))
@@ -324,6 +324,44 @@ def test_prepare_0009_stages_configuration_without_touching_live_helpers(env):
     assert "OMNI_SANDBOX_IMAGE=sha256:79950f88eb5387086a7089357e293055b8beb906da9cb728961b6e88d30cc64c" in (
         staged / "candidate.env").read_text()
     assert not any("pip" in str(args) or "venv" in args for args in calls)
+
+
+def test_prepare_preserves_optional_review_policies_from_existing_deployment_env(env):
+    (release.ROOT / "deploy").mkdir()
+    (release.ROOT / "deploy/opensandbox.toml").write_text("__M4_EXECD_IMAGE__ __M4_EGRESS_IMAGE__")
+    source = release.PRIVATE / "releases" / IMAGE.split(":")[1] / "src"
+    source.mkdir(parents=True)
+    (release.ROOT / ".omniharness/deployment.env").write_text(
+        "OMNI_RELEASE_IMAGE=sha256:" + "b" * 64 + "\n"
+        "OMNI_REVIEW_FAILURE_POLICY=deliver_unreviewed\n"
+        "OMNI_REVIEW_REVISION_POLICY=bounded\n",
+        encoding="utf-8",
+    )
+    env.monkeypatch.setattr(release, "mounted_paths", lambda _: {"data": release.ROOT / ".omniharness" / "data", "secrets": release.SECRET})
+    env.monkeypatch.setattr(release, "active_database", lambda _: "omniharness")
+    env.monkeypatch.setattr(release, "wsl", lambda *args: b"")
+    env.monkeypatch.setattr(release, "compose", lambda *args, **kwargs: b"")
+    release.prepare(IMAGE)
+    staged_text = (release.prepared_state(IMAGE) / "candidate.env").read_text(encoding="utf-8")
+    assert "OMNI_REVIEW_FAILURE_POLICY=deliver_unreviewed" in staged_text
+    assert "OMNI_REVIEW_REVISION_POLICY=bounded" in staged_text
+
+
+def test_allow_terminal_model_uncertain_permits_only_closed_model_call_ledgers():
+    base = {**inventory(), "uncertain_operations": 3, "nonterminal_or_tool_uncertain_operations": 0}
+    with pytest.raises(ValueError, match="prevent"):
+        release.require_quiet(base)
+    release.require_quiet(base, allow_terminal_model_uncertain=True)
+    for bad in (
+        {"nonterminal_or_tool_uncertain_operations": 1},
+        {"unsafe_tools": 1},
+        {"active_runs": 1},
+    ):
+        with pytest.raises(ValueError, match="prevent"):
+            release.require_quiet({**base, **bad}, allow_terminal_model_uncertain=True)
+    missing_flag = {**inventory(), "uncertain_operations": 3}
+    with pytest.raises(ValueError, match="prevent"):
+        release.require_quiet(missing_flag, allow_terminal_model_uncertain=True)
 
 
 def test_m4_rollback_retains_new_database_and_state_and_uses_the_backup_image(env):

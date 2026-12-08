@@ -98,6 +98,7 @@ export function ToolActivity({ run }: { run: Run }) {
       return <details className="tool-record" key={operation.id}>
       <summary>
         <span>{names[operation.tool_name] ?? operation.tool_name}{patchInfo?.path ? ` · ${patchInfo.path}` : ''}</span>
+        {patchInfo?.editCount !== null && patchInfo?.editCount !== undefined && <Badge tone="neutral">{`局部编辑 · ${patchInfo.editCount} 处`}</Badge>}
         {parsedDiff && (parsedDiff.additions > 0 || parsedDiff.deletions > 0) && <Badge tone="neutral">{`+${parsedDiff.additions} / -${parsedDiff.deletions}`}</Badge>}
         {patchInfo?.rollback && <Badge tone="amber">已人工回滚</Badge>}
         {maskingWarning && <Badge tone="amber">仅末段退出码</Badge>}

@@ -11,7 +11,15 @@ from pathlib import Path
 from langchain_core.messages import ToolMessage
 from langchain_core.tools import StructuredTool
 from langgraph.types import interrupt
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    ValidationError,
+    field_validator,
+    model_serializer,
+    model_validator,
+)
 from sqlalchemy import select
 
 from .m3_agents import AgentBoundaryError, AgentBudgetExceeded, invocation_identity
@@ -48,22 +56,81 @@ class ReadArguments(PathArguments):
 class SearchArguments(ToolArguments):
     query: str = Field(min_length=1, max_length=1000)
     limit: int = Field(default=50, ge=1, le=100)
+    path_prefix: str = Field(default=".", min_length=1, max_length=4096)
+    case_sensitive: bool = True
+
+    @model_validator(mode="after")
+    def valid_scope(self):
+        if self.path_prefix.startswith("/") or "\\" in self.path_prefix or "\x00" in self.path_prefix or ".." in self.path_prefix.split("/"):
+            raise ValueError("Search path_prefix must stay within the workspace")
+        return self
+
+    @model_serializer(mode="wrap")
+    def omit_defaults(self, handler):
+        data = handler(self)
+        if self.path_prefix == ".":
+            data.pop("path_prefix", None)
+        if self.case_sensitive is True:
+            data.pop("case_sensitive", None)
+        return data
+
+
+class PatchEdit(ToolArguments):
+    target: str = Field(min_length=1, max_length=200_000)
+    replacement: str = Field(max_length=200_000)
+    replace_all: bool = False
 
 
 class PatchArguments(PathArguments):
-    content: str = Field(max_length=1_000_000)
+    content: str | None = Field(default=None, max_length=1_000_000)
+    edits: list[PatchEdit] | None = Field(default=None, min_length=1, max_length=50)
     expected_sha256: str | None = Field(pattern=r"^[0-9a-f]{64}$")
+
+    @model_validator(mode="after")
+    def validate_patch_mode(self):
+        if (self.content is None) == (self.edits is None):
+            raise ValueError("Provide either content or edits, not both")
+        if self.edits is not None and self.expected_sha256 is None:
+            raise ValueError("edits requires expected_sha256")
+        return self
+
+    @model_serializer(mode="wrap")
+    def serialize_active_mode(self, handler):
+        data = handler(self)
+        if self.content is None:
+            data.pop("content", None)
+        if self.edits is None:
+            data.pop("edits", None)
+        return data
 
 
 class PatchArgumentsV8(PathArguments):
     """V8 only: omitted/null/"null" express create-only, never replacement."""
-    content: str = Field(max_length=1_000_000)
+    content: str | None = Field(default=None, max_length=1_000_000)
+    edits: list[PatchEdit] | None = Field(default=None, min_length=1, max_length=50)
     expected_sha256: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
 
     @field_validator("expected_sha256", mode="before")
     @classmethod
     def normalize_literal_null(cls, value):
         return None if value == "null" else value
+
+    @model_validator(mode="after")
+    def validate_patch_mode(self):
+        if (self.content is None) == (self.edits is None):
+            raise ValueError("Provide either content or edits, not both")
+        if self.edits is not None and self.expected_sha256 is None:
+            raise ValueError("edits requires expected_sha256")
+        return self
+
+    @model_serializer(mode="wrap")
+    def serialize_active_mode(self, handler):
+        data = handler(self)
+        if self.content is None:
+            data.pop("content", None)
+        if self.edits is None:
+            data.pop("edits", None)
+        return data
 
 
 class CommandArguments(ToolArguments):
@@ -98,6 +165,23 @@ class ArtifactArguments(ToolArguments):
     limit: int = Field(default=4000, ge=1, le=8000)
 
 
+class OutlineArguments(ToolArguments):
+    path_prefix: str = Field(default=".", min_length=1, max_length=4096)
+    max_files: int = Field(default=60, ge=1, le=200)
+
+    @model_validator(mode="after")
+    def valid_scope(self):
+        if self.path_prefix.startswith("/") or "\\" in self.path_prefix or "\x00" in self.path_prefix or ".." in self.path_prefix.split("/"):
+            raise ValueError("Outline path_prefix must stay within the workspace")
+        return self
+
+
+class SandboxCalcArguments(ToolArguments):
+    code: str = Field(min_length=1, max_length=16_384)
+    variables: dict = Field(default_factory=dict)
+    timeout_seconds: float = Field(default=5.0, ge=0.5, le=15.0)
+
+
 class AskUserArguments(ToolArguments):
     question: str = Field(min_length=1, max_length=2000)
     reason: str = Field(default="", max_length=1000)
@@ -114,21 +198,30 @@ class AskUserArguments(ToolArguments):
 TOOL_SCHEMAS = {
     "workspace_list": (ListArguments, "列出授权原项目的相对目录，凭据和链接被排除。"),
     "workspace_read": (ReadArguments, "读取授权原项目UTF-8文件，返回内容及补丁需要的SHA256。"),
-    "workspace_search": (SearchArguments, "在授权文件中搜索文本，返回位置和文件SHA256。"),
-    "workspace_patch": (PatchArguments, "替换授权原项目单个文件。先读取取得expected_sha256；新文件填null。冲突不会覆盖。"),
+    "workspace_search": (SearchArguments, "在授权文件中搜索文本，可指定 path_prefix 与 case_sensitive，返回位置和文件SHA256。"),
+    "workspace_patch": (PatchArguments, "修改或新建单个UTF-8文件。已有文件须先读取并提供expected_sha256，支持全量content或局部edits=[{target,replacement}]；新文件content且填null。冲突不覆盖。"),
     "run_command": (CommandArguments, "在最新的过滤项目快照中离线运行命令或测试。快照改动不回灌；每次命令新建独立快照。"),
     "mcp_call": (MCPArguments, "调用本机配置中明确授权的 MCP 工具；有副作用的调用需要具体审批。"),
     "artifact_read": (ArtifactArguments, "按字节分页读取当前任务已保存的完整工具输出。用工件ID与next_offset继续读取。"),
 }
 
 
-def tool_definitions(workspace=None, *, interactive=False, patch_schema_v2=False):
+EXTENDED_TOOL_SCHEMAS = {
+    "workspace_outline": (OutlineArguments, "提取授权工作区代码文件的 AST/结构化符号大纲（类、函数签名、导出与行号），高信息密度减少重复读取。"),
+    "sandbox_calc": (SandboxCalcArguments, "在无网络 PEP 578 隔离沙箱内执行精确 Decimal/Fraction/统计与单位换算，消除心算误差。"),
+}
+EXTENDED_TOOL_NAMES = tuple(EXTENDED_TOOL_SCHEMAS)
+
+
+def tool_definitions(workspace=None, *, interactive=False, patch_schema_v2=False, extended_tools=False):
     async def gateway_required(**_arguments):
         raise AgentBoundaryError("Workspace tools require the authorized host gateway")
     definitions = dict(TOOL_SCHEMAS)
+    if extended_tools:
+        definitions.update(EXTENDED_TOOL_SCHEMAS)
     if patch_schema_v2:
         definitions["workspace_patch"] = (PatchArgumentsV8,
-            "修改已有文件前先读取并提供准确的 expected_sha256；仅新建不存在的文件可省略该字段或使用 JSON null。已存在的目标不会以新建方式覆盖。")
+            "修改已有文件须先读取并提供准确 expected_sha256（可用全量 content 或局部 edits=[{target,replacement}]）；仅新建不存在的文件用 content 且省略该字段或填 null。已存在目标不覆盖。")
     if interactive:
         definitions["ask_user"] = (AskUserArguments,
             "仅当任务确实不能继续且缺少的信息必须由用户提供时，提出问题并等待用户回复；优先使用合理假设。")
@@ -280,11 +373,13 @@ class WorkspaceToolGateway:
         name = call.get("name")
         if name == "ask_user" and self.host.workflow_version in {"stage-agent-v7", "stage-agent-v8", "stage-agent-v9", "stage-agent-v10"}:
             return await self._ask_user(request)
-        if name not in M4_TOOL_NAMES or name not in self.workspace.get("tool_policy", {}).get("tools", M4_TOOL_NAMES):
+        allowed_builtin = (*M4_TOOL_NAMES, *EXTENDED_TOOL_NAMES)
+        granted_tools = self.workspace.get("tool_policy", {}).get("tools", M4_TOOL_NAMES)
+        if name not in allowed_builtin or name not in granted_tools:
             raise AgentBoundaryError("Tool is not granted")
         try:
             schema = (PatchArgumentsV8 if name == "workspace_patch" and self.host.workflow_version in {"stage-agent-v8", "stage-agent-v9", "stage-agent-v10"}
-                      else TOOL_SCHEMAS[name][0])
+                      else (TOOL_SCHEMAS.get(name) or EXTENDED_TOOL_SCHEMAS[name])[0])
             parameters = schema.model_validate(call.get("args", {})).model_dump(mode="json")
         except ValidationError as exc:
             if self.host.workflow_version in {"stage-agent-v8", "stage-agent-v9", "stage-agent-v10"}:
@@ -496,6 +591,23 @@ class WorkspaceToolGateway:
                 return {"error": getattr(exc, "code", "ARTIFACT_UNAVAILABLE")}
         if name == "run_command":
             return await self._command(op_id, parameters)
+        if name == "sandbox_calc":
+            from .sandbox_calc import run_isolated_calc
+            calc_res = await asyncio.to_thread(
+                run_isolated_calc,
+                parameters["code"],
+                variables=parameters.get("variables"),
+                timeout_seconds=parameters.get("timeout_seconds", 5.0),
+            )
+            encoded = json.dumps(calc_res, ensure_ascii=False)
+            artifact = {"kind": "tool_result", "name": "sandbox_calc.json", "content": encoded}
+            if calc_res.get("ok") is not True:
+                return {
+                    "error": calc_res.get("error_code") or "CALC_FAILED",
+                    "message": calc_res.get("error") or "隔离计算执行失败。",
+                    "_artifact_payloads": [artifact],
+                }
+            return {**calc_res, "_artifact_payloads": [artifact]}
         if name == "mcp_call":
             try:
                 result = await self.mcp.execute(**parameters)

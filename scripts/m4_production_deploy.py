@@ -64,6 +64,7 @@ with engine.connect() as db:
   value['unsafe_tool_ids']=list(db.execute(text("select id from tool_operations where slot_claimed or status in ('running','result_unknown','uncertain','executing','awaiting_approval','approved') order by id")).scalars())
  if uncertain_operations:
   value['unsafe_operation_ids']=list(db.execute(text("select operation_id from operation_records where status in ('running','uncertain','result_unknown') order by operation_id")).scalars())
+  value['nonterminal_or_tool_uncertain_operations']=db.scalar(text("select count(*) from operation_records o left join runs r on r.id=o.run_id where o.status in ('running','uncertain','result_unknown') and (o.status='running' or r.status is null or r.status not in ('completed','failed','cancelled','interrupted') or o.node_id not like :suffix)"), {"suffix": "%:model_calls"})
  creation_bound=db.scalar(text("select count(*) from runs where config_snapshot->'workspace'->'creation_service' is not null"))
  if creation_bound or getattr(Settings(),'sandbox_creation_url',''):
   value['external_creation_storage']=True
@@ -269,15 +270,19 @@ def require_supported_creation_storage(value):
                          "this release tool must not drop the witness or the frozen service binding")
 
 
-def require_quiet(value, *, maintenance_scope=None):
+def require_quiet(value, *, maintenance_scope=None, allow_terminal_model_uncertain=False):
     require_supported_creation_storage(value)
     if maintenance_scope is not None:
         if not isinstance(maintenance_scope, LegacyMaintenanceScope) or maintenance_scope.instance_id != INSTANCE:
             raise ValueError("Unknown legacy maintenance scope")
         maintenance_scope.validate_inventory(value)
         return
-    if any(value.get(key, 0) for key in ("active_runs", "unsafe_tools", "uncertain_operations")):
+    if any(value.get(key, 0) for key in ("active_runs", "unsafe_tools")):
         raise ValueError("Active Runs, uncertain operations or occupied tool slots prevent a consistent release backup")
+    if value.get("uncertain_operations", 0):
+        if (not allow_terminal_model_uncertain
+                or value.get("nonterminal_or_tool_uncertain_operations") != 0):
+            raise ValueError("Active Runs, uncertain operations or occupied tool slots prevent a consistent release backup")
 
 
 def owned_sandboxes(value=None):
@@ -288,15 +293,16 @@ def owned_sandboxes(value=None):
     return sorted(set(found))
 
 
-def quiesce(*, maintenance_scope=None):
+def quiesce(*, maintenance_scope=None, allow_terminal_model_uncertain=False):
     owners = ownership()
     value = inventory() if owners["api"]["state"] == "running" else stopped_inventory(owners)
-    require_quiet(value, maintenance_scope=maintenance_scope)
+    req_kw = {"allow_terminal_model_uncertain": True} if allow_terminal_model_uncertain else {}
+    require_quiet(value, maintenance_scope=maintenance_scope, **req_kw)
     if owned_sandboxes(value):
         raise ValueError("Owned sandbox containers still exist; reconcile them before release")
     docker("stop", "--time", "30", owners["api"]["name"], owners["worker"]["name"])
     # Recheck after removing ingress: a racing request must abort, not enter backup.
-    require_quiet(stopped_inventory(owners), maintenance_scope=maintenance_scope)
+    require_quiet(stopped_inventory(owners), maintenance_scope=maintenance_scope, **req_kw)
     broker_stop()
     if "sandbox-controller" in owners:
         docker("stop", "--time", "30", owners["sandbox-controller"]["name"])
@@ -428,10 +434,11 @@ def verify_files(directory, manifest, name):
     return restored
 
 
-def backup(*, stopped=False, maintenance_scope=None):
+def backup(*, stopped=False, maintenance_scope=None, allow_terminal_model_uncertain=False):
     owners = ownership()
     before = stopped_inventory(owners) if stopped else inventory()
-    require_quiet(before, maintenance_scope=maintenance_scope)
+    req_kw = {"allow_terminal_model_uncertain": True} if allow_terminal_model_uncertain else {}
+    require_quiet(before, maintenance_scope=maintenance_scope, **req_kw)
     if maintenance_scope is not None and not stopped:
         raise ValueError("Legacy maintenance backup requires stopped services")
     if before["revision"] not in {"0008", "0009", "0010"}:
@@ -499,7 +506,7 @@ def backup(*, stopped=False, maintenance_scope=None):
     return directory
 
 
-def validated_backup(directory):
+def validated_backup(directory, *, allow_terminal_model_uncertain=False):
     directory = directory.resolve()
     if PRIVATE.resolve() / "backups" not in directory.parents:
         raise ValueError("Backup must be inside this production profile's private backup root")
@@ -511,7 +518,8 @@ def validated_backup(directory):
         if not manifest.get("stopped") or not manifest.get("complete_m4"):
             raise ValueError("Legacy maintenance backup requires complete stopped state")
     else:
-        require_quiet(manifest["inventory"])
+        req_kw = {"allow_terminal_model_uncertain": True} if allow_terminal_model_uncertain else {}
+        require_quiet(manifest["inventory"], **req_kw)
     actual = file_manifest(directory)
     actual.pop("manifest.json", None)
     actual.pop("verification.json", None)
@@ -531,9 +539,10 @@ def validated_backup(directory):
     return manifest
 
 
-def verify(directory, image, *, maintenance_probe=None):
+def verify(directory, image, *, maintenance_probe=None, allow_terminal_model_uncertain=False):
     image_id(image)
-    manifest = validated_backup(directory)
+    val_kw = {"allow_terminal_model_uncertain": True} if allow_terminal_model_uncertain else {}
+    manifest = validated_backup(directory, **val_kw)
     name = "omni-m4-restore-" + secrets.token_hex(6)
     restored_files = verify_files(directory, manifest, name)
     credential = PRIVATE / "secrets" / (name + ".env")
@@ -683,6 +692,24 @@ def prepare(image):
     profile += f"OMNI_DOCKER_BACKEND=wsl\nOMNI_WSL_DISTRO={DISTRO}\n"
     profile += (f"OMNI_DATABASE_NAME={active_database(owners)}\nOMNI_DEPLOY_DATA_DIR={mapped(app_paths['data'])}\n"
                 f"OMNI_DEPLOY_SECRET_DIR={mapped(app_paths['secrets'])}\n")
+    existing_env = ROOT / ".omniharness/deployment.env"
+    existing_auth_mode = ""
+    if existing_env.is_file():
+        for raw_line in existing_env.read_text(encoding="utf-8").splitlines():
+            key, sep, value = raw_line.partition("=")
+            if not sep or not value.strip():
+                continue
+            cleaned_key, cleaned_val = key.strip(), value.strip()
+            if cleaned_key in {"OMNI_REVIEW_FAILURE_POLICY", "OMNI_REVIEW_REVISION_POLICY"}:
+                profile += f"{cleaned_key}={cleaned_val}\n"
+            elif cleaned_key == "OMNI_AUTH_MODE":
+                existing_auth_mode = cleaned_val
+    auth_mode = existing_auth_mode if existing_auth_mode == "pairing" else "local_auto"
+    profile += f"OMNI_AUTH_MODE={auth_mode}\n"
+    raw_host = (os.environ.get("OMNI_HOST_NAME") or os.environ.get("COMPUTERNAME") or "").strip()
+    host_label = re.sub(r"[^A-Za-z0-9_.-]", "-", raw_host)[:64]
+    if host_label:
+        profile += f"OMNI_HOST_NAME={host_label}\n"
     (state / "candidate.env").write_text(profile, encoding="utf-8")
     write_json(state / "prepared.json", {"image": image, "broker_source": str(source), "instance_id": INSTANCE})
     compose("config", "--quiet", profile_file=state / "candidate.env")
@@ -705,10 +732,11 @@ def activate_prepared(image):
     persist_profile((PRIVATE / "candidate.env").read_text(encoding="utf-8"))
 
 
-def backup_verify(image):
-    owners = quiesce()
-    directory = backup(stopped=True)
-    verify(directory, image)
+def backup_verify(image, *, allow_terminal_model_uncertain=False):
+    kw = {"allow_terminal_model_uncertain": True} if allow_terminal_model_uncertain else {}
+    owners = quiesce(**kw)
+    directory = backup(stopped=True, **kw)
+    verify(directory, image, **kw)
     # Failure leaves services stopped and evidence intact for deliberate recovery.
     resume_owned(owners)
     return directory
@@ -746,12 +774,21 @@ assert value['instance_id']==p['instance_id'] and value['status']=='ok'
         "omniharness.workspace_broker:create_deployment_app",
         "--factory", "--app-dir", app_dir, "--host", "172.17.0.1", "--port", "19098", "--no-access-log",
     ])
-    wmi_cmd = f'wsl.exe -d {DISTRO} -u root -- sh -c "{inner_cmd} >>{shlex.quote(out_log)} 2>>{shlex.quote(err_log)}"'
+    wsl_exe = shutil.which("wsl.exe") or "wsl.exe"
+    wmi_cmd = f'"{wsl_exe}" -d {DISTRO} -u root -- sh -c "{inner_cmd} >>{shlex.quote(out_log)} 2>>{shlex.quote(err_log)}"'
+    launch_env = {**os.environ, "OMNI_BROKER_LAUNCH_CMD": wmi_cmd}
     ps_launch = subprocess.run(
-        ["powershell.exe", "-NoProfile", "-Command",
-         "param($c) $r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = $c }; if ($r.ReturnValue -ne 0) { exit 1 }; Write-Output $r.ProcessId",
-         wmi_cmd],
-        capture_output=True, text=True, timeout=15, creationflags=subprocess.CREATE_NO_WINDOW,
+        [
+            "powershell.exe",
+            "-NoProfile",
+            "-Command",
+            "$r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = $env:OMNI_BROKER_LAUNCH_CMD }; if ($r.ReturnValue -ne 0) { exit 1 }; Write-Output $r.ProcessId",
+        ],
+        capture_output=True,
+        text=True,
+        timeout=15,
+        env=launch_env,
+        creationflags=subprocess.CREATE_NO_WINDOW,
     )
     if ps_launch.returncode != 0:
         raise RuntimeError("Could not launch detached workspace broker via Win32_Process")
@@ -797,10 +834,11 @@ def broker_stop():
     raise RuntimeError("Owned broker did not stop; no forced kill was attempted")
 
 
-def cutover(image, verified_backup, *, same_schema=False):
+def cutover(image, verified_backup, *, same_schema=False, allow_terminal_model_uncertain=False):
     image_id(image)
-    source = validated_backup(verified_backup)
-    require_quiet(source["inventory"])
+    kw = {"allow_terminal_model_uncertain": True} if allow_terminal_model_uncertain else {}
+    source = validated_backup(verified_backup, **kw)
+    require_quiet(source["inventory"], **kw)
     verification = read_json(verified_backup / "verification.json")
     prepared_state(image)
     if (verification["image"] != image or verification.get("manifest_sha256") != hashlib.sha256(
@@ -816,9 +854,9 @@ def cutover(image, verified_backup, *, same_schema=False):
         raise ValueError("Live schema changed since the selected release backup")
     # The caller explicitly selected cutover. Pause ingress first, then the sole
     # Worker. A request racing the read-only precheck remains queued in backup.
-    quiesce()
-    fresh = backup(stopped=True)
-    verify(fresh, image)
+    quiesce(**kw)
+    fresh = backup(stopped=True, **kw)
+    verify(fresh, image, **kw)
     fresh_proof = read_json(fresh / "verification.json")
     if (fresh_proof.get("target_revision", "0009") != target_revision
             or fresh_proof.get("source_revision", source_revision) != source_revision):
@@ -859,16 +897,17 @@ def backup_tool_image(directory, manifest):
     return values[0]
 
 
-def rollback(directory):
+def rollback(directory, *, allow_terminal_model_uncertain=False):
     """Restore to a NEW database and private paths; preserve the upgraded copy."""
-    manifest = validated_backup(directory)
-    require_quiet(manifest["inventory"])
+    kw = {"allow_terminal_model_uncertain": True} if allow_terminal_model_uncertain else {}
+    manifest = validated_backup(directory, **kw)
+    require_quiet(manifest["inventory"], **kw)
     old_image = image_id(manifest["owners"]["api"]["image"])
     old_tool_image = backup_tool_image(directory, manifest)
     if old_tool_image is not None:
         image_id(old_tool_image)  # Check local availability before stopping services.
-    owners = quiesce()
-    preserved = backup(stopped=True)
+    owners = quiesce(**kw)
+    preserved = backup(stopped=True, **kw)
     upgraded_database = active_database(owners)
     suffix = datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S") + secrets.token_hex(3)
     dbname = "omni_restore_" + suffix
@@ -934,17 +973,19 @@ def main():
     parser.add_argument("action", choices=("inspect", "backup", "backup-verify", "verify", "prepare", "broker-start", "broker-stop", "cutover", "update", "rollback"))
     parser.add_argument("--image")
     parser.add_argument("--backup", type=Path)
+    parser.add_argument("--allow-terminal-model-uncertain", action="store_true")
     args = parser.parse_args()
     if args.action in {"verify", "prepare", "cutover", "update", "backup-verify"} and not args.image:
         parser.error("--image is required")
     if args.action in {"verify", "cutover", "update", "rollback"} and args.backup is None:
         parser.error("--backup is required")
+    allow_kw = {"allow_terminal_model_uncertain": True} if args.allow_terminal_model_uncertain else {}
     if args.action == "inspect":
         print(json.dumps({"owners": ownership(), "inventory": inventory()}, ensure_ascii=False))
     elif args.action == "backup":
-        backup()
+        backup(**allow_kw)
     elif args.action == "verify":
-        verify(args.backup, args.image)
+        verify(args.backup, args.image, **allow_kw)
     else:
         with deployment_lock():
             if args.action == "prepare":
@@ -954,11 +995,11 @@ def main():
             elif args.action == "broker-stop":
                 broker_stop()
             elif args.action == "rollback":
-                rollback(args.backup)
+                rollback(args.backup, **allow_kw)
             elif args.action == "backup-verify":
-                backup_verify(args.image)
+                backup_verify(args.image, **allow_kw)
             else:
-                cutover(args.image, args.backup, same_schema=args.action == "update")
+                cutover(args.image, args.backup, same_schema=args.action == "update", **allow_kw)
 
 
 if __name__ == "__main__":

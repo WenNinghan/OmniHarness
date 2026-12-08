@@ -57,6 +57,7 @@ def test_commands_are_idempotent_and_numbered_per_run(environment):
 
 def test_command_endpoint_requires_session_origin_and_request_header(environment):
     settings, engine, _, client = environment
+    settings.auth_mode = "pairing"
     _, _, queued = create_chat(client)
     path = command_path(queued["run_id"])
     body = {"command_type": "pause", "client_request_id": "x"}

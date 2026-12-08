@@ -1,5 +1,8 @@
+import os
+import platform
 from pathlib import Path
 from typing import Literal
+from urllib.parse import urlsplit
 
 from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -44,10 +47,13 @@ class Settings(BaseSettings):
     mcp_config_file: Path | None = None
     checkpoint_schema: str = "omniharness_checkpoints"
     allow_sqlite: bool = False
+    runtime_profile: Literal["standard", "lite"] = "standard"
     host: str = "127.0.0.1"
     port: int = 8787
     poll_seconds: float = 0.2
     session_days: int = 30
+    auth_mode: Literal["local_auto", "pairing"] = "local_auto"
+    host_name: str = ""
     max_chat_messages: int = 100
     max_chat_characters: int = 200_000
     budget_max_model_calls: int = Field(default=50, ge=1, le=10000)
@@ -74,7 +80,27 @@ class Settings(BaseSettings):
             raise ValueError("Interactive preview requires the dedicated V6 preview with Agent and tools enabled")
         if self.v10_preview and not self.interactive_preview:
             raise ValueError("V10 preview requires the interactive preview")
+        if self.auth_mode == "local_auto":
+            allowed_local_hosts = {"127.0.0.1", "localhost", "::1", "testserver"}
+            for origin in self.origins:
+                hostname = (urlsplit(origin).hostname or "").lower()
+                if hostname not in allowed_local_hosts:
+                    raise ValueError(
+                        "local_auto host binding requires loopback allowed_origins (127.0.0.1/localhost); "
+                        "set OMNI_AUTH_MODE=pairing for non-local origins"
+                    )
         return self
+
+    @property
+    def resolved_host_name(self) -> str:
+        raw = (
+            self.host_name.strip()
+            or os.environ.get("OMNI_HOST_NAME", "").strip()
+            or os.environ.get("COMPUTERNAME", "").strip()
+            or platform.node().strip()
+            or "localhost"
+        )
+        return raw[:64]
 
     @property
     def stage_workflow_version(self) -> str:

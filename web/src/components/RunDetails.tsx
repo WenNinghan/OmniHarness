@@ -1,8 +1,8 @@
-import { Activity, ArrowUpRight, CheckCircle2, Circle, Clock3, Coins, FlaskConical, GitBranch, Hash, PanelRightClose, Radio, ShieldCheck, XCircle } from 'lucide-react'
+import { Activity, ArrowUpRight, CheckCircle2, Circle, Clock3, Coins, Download, FlaskConical, GitBranch, Hash, PanelRightClose, Radio, ShieldCheck, XCircle } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ActionOutcomePanel } from './ActionOutcome.tsx'
 import type { ReactNode } from 'react'
-import type { AgentRun, EvidenceViewItem, EvidenceViewPage, Run, RunEvent } from '../lib/types.ts'
+import type { AgentRun, EvidenceViewItem, EvidenceViewPage, Run, RunEvent, RunReceipt, RunVerificationReport } from '../lib/types.ts'
 import { api } from '../lib/api.ts'
 import { statusLabels, terminalStatuses, stageLabels } from '../lib/types.ts'
 import { Badge, Button } from './ui.tsx'
@@ -11,6 +11,7 @@ import { RunObservation } from './RunObservation.tsx'
 import { strategyLabels } from '../lib/collaboration-state.ts'
 import { reviewStatusWarning } from '../lib/review-status.ts'
 import { buildStageTimeline } from '../lib/stage-timeline.ts'
+import { receiptDownloadFilename, summarizeReceipt, verifierBadgeTone, verifierStatusLabel } from '../lib/receipt-summary.ts'
 
 const eventLabels: Record<string, string> = { 'run.created': '任务已创建', 'run.started': '开始运行', 'message.delta': '接收流式内容', 'run.completed': '生成完成', 'run.cancelled': '运行已停止', 'run.failed': '运行失败', 'run.interrupted': '运行中断', 'run.paused': '运行已暂停', 'run.pending_review': '等待核对', 'run.command': '控制命令已处理', 'agent.delegated': '已委派', 'agent.model_started': '模型调用开始', 'agent.model_completed': '模型调用完成', 'agent.model_uncertain': '模型调用待核对', 'agent.review_degraded': '独立审查未完成（降级交付）', 'agent.revision_triggered': '触发受控修订', 'agent.revision_skipped': '跳过自动修订', 'workspace.patch_rolled_back': '补丁已人工回滚', 'agent.stage_result': '阶段产物已保存' }
 const time = (value: string) => new Date(value).toLocaleTimeString('zh-CN', { hour12: false })
@@ -205,6 +206,82 @@ function StageResultContent({ stage, content }: { stage: string; content: string
   }
   return <>{stage === 'review' && <p className="detail-hint">模型审查意见，不代表已运行测试或完成验证。</p>}<pre>{content}</pre></>
 }
+function HostVerificationReceipt({ run }: { run: Run }) {
+  const [report, setReport] = useState<RunVerificationReport | null>(null)
+  const [receipt, setReceipt] = useState<RunReceipt | null>(null)
+  const [verifyBusy, setVerifyBusy] = useState(false)
+  const [receiptBusy, setReceiptBusy] = useState(false)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    setReport(null)
+    setReceipt(null)
+    setError('')
+  }, [run.id])
+
+  async function runHostVerify() {
+    setVerifyBusy(true)
+    setError('')
+    try {
+      setReport(await api.verifyRun(run.id))
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : '宿主确定性核验失败。')
+    } finally {
+      setVerifyBusy(false)
+    }
+  }
+
+  async function exportReceipt() {
+    setReceiptBusy(true)
+    setError('')
+    try {
+      const next = await api.runReceipt(run.id)
+      setReceipt(next)
+      setReport(next.payload.host_verification)
+      const blob = new Blob([JSON.stringify(next, null, 2)], { type: 'application/json;charset=utf-8' })
+      const url = URL.createObjectURL(blob)
+      const anchor = document.createElement('a')
+      anchor.href = url
+      anchor.download = receiptDownloadFilename(run.id)
+      anchor.click()
+      URL.revokeObjectURL(url)
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : '执行回执导出失败。')
+    } finally {
+      setReceiptBusy(false)
+    }
+  }
+
+  const receiptSummary = receipt ? summarizeReceipt(receipt) : null
+
+  return <section className="detail-section">
+    <h3><ShieldCheck size={14} />宿主确定性核验与执行回执</h3>
+    <p className="detail-hint">零模型调用、纯宿主规则核验；可导出带 SHA256 哈希链的 <code>.omnirun.json</code> 离线验真回执。</p>
+    <div className="control-row">
+      <Button size="small" busy={verifyBusy} onClick={() => void runHostVerify()}>运行宿主核验</Button>
+      <Button size="small" busy={receiptBusy} onClick={() => void exportReceipt()}><Download size={13} />导出回执</Button>
+    </div>
+    {error && <p className="detail-hint" role="alert">{error}</p>}
+    {report && <div style={{ marginTop: 8 }}>
+      <div className="control-row">
+        <strong>综合结论</strong>
+        <Badge tone={verifierBadgeTone(report.overall_status)}>{verifierStatusLabel(report.overall_status)}</Badge>
+      </div>
+      {report.results.map(item => <details className="stage-result" key={item.verifier_id}>
+        <summary>{item.verifier_name} · {item.status}（{item.findings.length} 项）</summary>
+        {item.findings.length === 0 ? <p className="detail-hint">未检出明确冲突或失败项。</p> : item.findings.map((finding, idx) => (
+          <p className="detail-hint" key={`${finding.code}-${idx}`}>
+            <strong>[{finding.status}] {finding.code}</strong> · {finding.message}
+          </p>
+        ))}
+      </details>)}
+    </div>}
+    {receiptSummary && <p className="detail-hint" style={{ marginTop: 6 }}>
+      回执指纹 <code>{receiptSummary.shortHash}…</code> · 事件链 {receiptSummary.eventCount} 条 · 未知项 {receiptSummary.unknownCount} · {receiptSummary.hasHmac ? '含本机 HMAC 见证' : '无 HMAC'}
+    </p>}
+  </section>
+}
+
 export function RunDetails({ run, events, connected, onClose, controls, agentRuns = null, agentRunsError = false, onReloadAgentRuns }: { run: Run | null; events: RunEvent[]; connected: boolean; onClose: () => void; controls?: ReactNode; agentRuns?: AgentRun[] | null; agentRunsError?: boolean; onReloadAgentRuns?: () => void }) {
   const panelRef = useRef<HTMLElement>(null)
   const onCloseRef = useRef(onClose)
@@ -276,6 +353,7 @@ export function RunDetails({ run, events, connected, onClose, controls, agentRun
       <div className="run-summary"><div className="detail-label">当前运行</div><div className="run-status"><span className={`status-orb ${isError ? 'orb-red' : run.status === 'completed' ? 'orb-green' : terminalStatuses.has(run.status) ? '' : 'orb-blue'}`} /><h3>{run.workflow_type === 'agent' && run.workspace_id && run.status === 'completed' ? '流程已结束' : statusLabels[run.status]}</h3>{reviewWarning && <Badge tone="amber">{reviewWarning.label}</Badge>}{run.mode === 'mock' && <Badge tone="amber">MOCK</Badge>}</div>{reviewWarning && <p className="detail-hint">{reviewWarning.message}</p>}{run.workflow_type === 'agent' && run.workspace_id && run.status === 'completed' && <p className="detail-hint">流程结束表示答复已生成；目标是否达成请结合工具记录和工件核对。</p>}<p className="run-model"><Radio size={14} />{run.model_label}</p><p className="run-model"><GitBranch size={14} />运行版本：{typeof run.workflow_version === 'string' && run.workflow_version.trim() ? run.workflow_version : '未记录'}</p>{run.workflow_type === 'agent' && run.agent_strategy === 'single' && <p className="detail-hint">单 Agent 运行，不产生跨 Agent 交接或独立审查。</p>}<code className="run-id" title={run.id}><Hash size={11} />{run.id.slice(0, 16)}</code></div>
       <ToolActivity key={run.id} run={run} />
       <RunObservation key={run.id} run={run} />
+      <HostVerificationReceipt key={`verify-${run.id}`} run={run} />
       <ActionOutcomePanel key={run.id} run={run} />
       {controls}
       <EvidenceTrace key={run.id} run={run} />
